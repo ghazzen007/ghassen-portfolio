@@ -59,4 +59,15 @@ const path = require('path');
     '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-t', total.toFixed(3), '-movflags', '+faststart', out], { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status);
   console.log('wrote', out, `${total.toFixed(1)}s, ${n} frames`);
+
+  // the same cut with effects only (no drones, choir, drums), quieter, to lay under a music track in an editor
+  const fxRaw = `${base}-sfx.wav`, fxMaster = `${base}-sfx-master.wav`, fxOut = `${base}-sfx.mp4`;
+  const fx = spawnSync('python3', [path.resolve(__dirname, 'make-score.py'), fxRaw, JSON.stringify(tl)], { stdio: 'inherit', env: { ...process.env, SCORE_STEM: 'sfx' } });
+  if (fx.status !== 0) process.exit(fx.status);
+  spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', fxRaw, '-af', 'loudnorm=I=-18:TP=-2:LRA=11,alimiter=limit=0.8:level=false',
+    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s24le', fxMaster], { stdio: 'inherit' });
+  const r2 = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', out, '-i', fxMaster, '-map', '0:v', '-map', '1:a',
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-t', total.toFixed(3), '-movflags', '+faststart', fxOut], { stdio: 'inherit' });
+  if (r2.status !== 0) process.exit(r2.status);
+  console.log('wrote', fxOut, '(effects only) and', fxMaster);
 })();

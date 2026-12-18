@@ -173,7 +173,7 @@ export async function buildBoot({ base, renderer, hud }) {
   const code = document.createElement('canvas'); code.width = 1280; code.height = 720;
   const codeTex = new THREE.CanvasTexture(code); codeTex.colorSpace = THREE.SRGBColorSpace; codeTex.anisotropy = 8;
   const CODE = [
-    ['c', '// jarvis/src/assistant.ts'],
+    ['c', '// jarvis/src/assistant.ts'], ['n', ''],
     ['k', "import"], ['p', " { route } "], ['k', "from"], ['s', " './router'"], ['n', ''],
     ['k', "import"], ['p', " { speak, listen } "], ['k', "from"], ['s', " './voice'"], ['n', ''],
     ['n', ''],

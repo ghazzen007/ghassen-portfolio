@@ -6,6 +6,7 @@ Trailer: python3 scripts/make-score.py out.wav '{"reel":25.8,"marks":[...],"card
   (capture-trailer.cjs passes the timeline it reads from the page, so the hits land on the frames.)
 The timings below must match src/intro/boot.js (BOOT, the typing schedule) and src/intro/title.js (T_FLY, T_HOLD).
 """
+import os
 import sys
 import json
 import numpy as np
@@ -239,6 +240,12 @@ def chime(notes, d=1.6):
         sig[k:] += (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * f * 2.01 * tt)) * np.exp(-tt / 0.45)
     return sig / len(notes)
 
+
+if os.environ.get('SCORE_STEM') == 'sfx':
+    # effects only, to lay under a music track: the tonal beds and the drums go, every on-screen sound stays
+    def _mute(*a, **k):
+        return np.zeros(64)
+    drone = choir = braam = riser = taiko = tick = _mute
 
 A, C, D, ENTER, LIVE = BOOT['a'], BOOT['c'], BOOT['d'], BOOT['enter'], BOOT['live']
 # the room at 2 a.m.: air, a low hum, the computer's fan
