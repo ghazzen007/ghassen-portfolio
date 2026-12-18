@@ -44,7 +44,9 @@ const frag = /* glsl */`
         if (view > sAsp) q.y *= sAsp / view; else q.x *= view / sAsp;
         vec3 live = texture2D(tScreen, q + 0.5).rgb;
         float edge = min(min(s.x, 1.0 - s.x), min(s.y, 1.0 - s.y));
-        float glass = smoothstep(0.0, 0.02, edge);
+        // only the lit glass becomes a window: anything dark drawn over the screen (his head) stays in front
+        float lit = smoothstep(0.62, 0.84, dot(c, vec3(0.299, 0.587, 0.114)));
+        float glass = smoothstep(0.0, 0.02, edge) * lit;
         c = mix(c, live + gold * 0.08 * (1.0 - glass), glass);
       }
     }

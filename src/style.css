@@ -162,3 +162,6 @@ body.ready #load { opacity: 0; transition: opacity .6s .3s; }
   .rv { opacity: 1; transform: none; transition: none; }
   .btn, .proj, .shot::before { transition: none; }
 }
+
+/* frame-by-frame capture: every frame is a pure function of t, so no time-based CSS transitions */
+body.capture *, body.capture *::before, body.capture *::after { transition: none !important; animation: none !important; }

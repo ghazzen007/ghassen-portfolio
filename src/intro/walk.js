@@ -101,7 +101,10 @@ export async function buildWalk({ base, title, capture }) {
 
   // --- the job title in iron, two lines, letters on vertical hinges so they can swing open ---
   const lines = title.jobLines;
-  const size = 10 * 0.62, depth = 2.4;
+  const size = 10 * 0.8, depth = 1.3, track = 10 * 0.8 * 0.045;   // shallow letters + a little tracking keep it crisp
+  // the job title reads first: brighter, whiter metal than the name plate
+  const jobMetal = title.metal.clone();
+  jobMetal.color.set('#f1f3f3'); jobMetal.roughness = 0.24; jobMetal.emissive = new THREE.Color('#ffffff'); jobMetal.emissiveIntensity = 0.1;
   const titleGroup = new THREE.Group();
   const titleLetters = [];
   const lineGap = size * 1.32;
@@ -114,13 +117,13 @@ export async function buildWalk({ base, title, capture }) {
         const g = new TextGeometry(ch, { font, size, depth, curveSegments: 10, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.05, bevelSegments: 2 });
         g.computeBoundingBox(); const b = g.boundingBox; const cw = b.max.x - b.min.x;
         g.translate(-b.min.x - cw / 2, 0, 0);
-        const m = new THREE.Mesh(g, title.metal);
+        const m = new THREE.Mesh(g, jobMetal);
         const pivot = new THREE.Group(); pivot.add(m);
         pivot.position.set(x + cw / 2, -li * lineGap, 0);
         pivot.rotation.y = Math.PI / 2; pivot.visible = false;
         items.push(pivot); titleLetters.push(pivot);
       }
-      x += adv;
+      x += adv + track;
     }
     maxW = Math.max(maxW, x);
     return { items, width: x };

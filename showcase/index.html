@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghassen Jdidi · trailer on a laptop (vertical showcase)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The vertical reel: the 4K trailer plays on a laptop in a dark room, its light spilling onto the keys.
+     Rendered frame by frame by scripts/capture-showcase.cjs, which serves the trailer frames at /frames/. -->
+<style>
+  @font-face { font-family: Anton; src: url(/node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 500; src: url(/node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 700; src: url(/node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2) format('woff2'); }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #cap { position: fixed; left: 0; right: 0; top: 7.2vh; text-align: center; color: #f3f5f4; }
+  #cap h1 { margin: 0; font: 400 76px/1.02 Anton, Impact, sans-serif; letter-spacing: .01em; text-transform: uppercase; }
+  #cap h1 em { font-style: normal; color: #ffc46b; }
+  #cap p { margin: 22px 0 0; font: 500 30px/1.3 Inter, sans-serif; color: #c9d4ce; }
+  #sig { position: fixed; left: 0; right: 0; bottom: 6vh; text-align: center; font: 700 28px/1.2 Inter, sans-serif; color: #e9eeeb; }
+  #sig span { display: block; margin-top: 8px; font-weight: 500; font-size: 24px; color: #9fb1a8; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; }
+</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cap"><h1>My portfolio opens<br>like a <em>film</em></h1><p>Every frame is code. No video AI.</p></div>
+<div id="sig">Ghassen Jdidi<span>Full-stack developer · AI automation engineer</span></div>
+<div id="fade"></div>
+<script type="module" src="./showcase.js"></script>
+</body>
+</html>

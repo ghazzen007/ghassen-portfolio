@@ -136,4 +136,21 @@ if not only or 'p7-monitor.jpg' in only:
     yy, xx = np.mgrid[0:H, 0:W]
     glow = np.exp(-(((xx - 1920) / 1700.0) ** 2 + ((yy - 950) / 1000.0) ** 2))
     arr += (np.array([1.0, 0.85, 0.55]) * 0.35 * glow[..., None]) * (1 - ((xx >= sx0) & (xx <= sx1) & (yy >= sy0) & (yy <= sy1))[..., None])
+    # Ghassen from behind: his silhouette (the cut-out's matte, black) in front of the screen, rim-lit by it
+    m = rgba[..., 3]
+    y0, y1 = max(0, (130 - BOX[1]) * UP), (600 - BOX[1]) * UP
+    sil = m[y0:y1]
+    hpx = int(0.6 * H); k = hpx / sil.shape[0]; wpx = int(sil.shape[1] * k)
+    sil = cv2.resize(sil, (wpx, hpx), interpolation=cv2.INTER_AREA)
+    sil = cv2.GaussianBlur(sil, (0, 0), 1.2)
+    ox, oy = W // 2 - wpx // 2, int(0.6 * H)        # head top at 60 %: the camera flies over him into the screen
+    X0, X1, Y0, Y1 = max(0, ox), min(W, ox + wpx), max(0, oy), min(H, oy + hpx)
+    a = sil[Y0 - oy:Y1 - oy, X0 - ox:X1 - ox]
+    rim = np.clip(a - np.roll(a, 14, 0), 0, 1)                    # top edges catch the screen light
+    rim = cv2.GaussianBlur(rim, (0, 0), 5)
+    reg = arr[Y0:Y1, X0:X1]
+    screen = (reg.mean(-1) > 0.84)[..., None]                       # leave the glass itself untouched
+    reg = reg * (1 - a[..., None]) + np.array([0.012, 0.016, 0.014]) * a[..., None]
+    reg = np.where(screen & (a[..., None] < 0.5), reg, reg + np.array([1.0, 0.8, 0.45]) * 0.5 * rim[..., None])
+    arr[Y0:Y1, X0:X1] = np.clip(reg, 0, 1)
     save(frame(arr), 'p7-monitor.jpg')
