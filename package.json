@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "trailer": "node scripts/capture-trailer.cjs trailer.mp4 30 1920 1080",
-    "score": "python3 scripts/make-score.py public/audio/score.mp3"
+    "trailer": "node scripts/capture-trailer.cjs trailer-4k.mp4 30 1920 1080 2",
+    "score": "python3 scripts/make-score.py /tmp/score.wav && ffmpeg -y -loglevel error -i /tmp/score.wav -af loudnorm=I=-14:TP=-1:LRA=11 -ar 48000 -c:a libmp3lame -b:a 256k public/audio/score.mp3"
   },
   "repository": {
     "type": "git",

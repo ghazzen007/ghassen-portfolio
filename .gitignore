@@ -5,3 +5,4 @@ fonts-src
 .DS_Store
 trailer*.mp4
 public/audio/trailer-score.wav
+src-art/*-x4.png

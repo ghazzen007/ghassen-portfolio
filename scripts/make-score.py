@@ -192,9 +192,11 @@ for i in range(6):
     at = i * PANEL
     add(at, taiko(1.0 if i % 2 else 0.85), 0.55 + i * 0.05)
     add(max(0, at - 0.5), whoosh(0.55, 400, 4000), 0.25, pan=-0.4 + i * 0.15)
-add(2 * PANEL + 0.12, clack(9, 0.05), 0.6, pan=-0.2)
-add(3 * PANEL + 0.12, thud(), 0.95)
-add(4 * PANEL + 0.12, zap(), 0.55)
+add(1 * PANEL + 0.12, clang(620, 1.2), 0.35, pan=0.3)           # CLINK! the gold chain
+add(1 * PANEL + 0.16, clang(930, 0.9), 0.22, pan=0.35)
+for k in range(4): add(2 * PANEL + 0.12 + k * 0.25, tick(), 0.7, pan=-0.3)   # TICK. the watch
+add(3 * PANEL + 0.05, whoosh(1.1, 150, 3500), 0.8, pan=-0.2)      # FWOOSH! the cape
+add(4 * PANEL + 0.12, thud(), 1.0)                                # STEP.
 add(5 * PANEL + 0.12, braam(2.2, 55, 0.7), 0.55)
 add(5 * PANEL + 0.12, noise_hit(1.2, 100, 3000, 0.3), 0.6)
 add(5 * PANEL + 0.12, taiko(0.7, 2.0), 0.9)
@@ -250,11 +252,11 @@ wetR = fftconvolve(R, ir[::-1].copy())[:N] * 0.32
 mixL, mixR = L + wetL, R + wetR
 mixL, mixR = hp(mixL, 28), hp(mixR, 28)
 peak = max(np.abs(mixL).max(), np.abs(mixR).max())
-mixL, mixR = mixL / peak * 1.4, mixR / peak * 1.4
+mixL, mixR = mixL / peak * 1.1, mixR / peak * 1.1          # gentle soft clip; loudness is set by ffmpeg loudnorm
 mixL, mixR = np.tanh(mixL) * 0.89, np.tanh(mixR) * 0.89
 fade = int(1.5 * SR)
 mixL[-fade:] *= np.linspace(1, 0, fade); mixR[-fade:] *= np.linspace(1, 0, fade)
 
 from scipy.io import wavfile
-wavfile.write(sys.argv[1], SR, (np.stack([mixL, mixR], 1) * 32767).astype(np.int16))
+wavfile.write(sys.argv[1], SR, np.stack([mixL, mixR], 1).astype(np.float32))
 print('wrote', sys.argv[1], f'{N / SR:.1f}s')

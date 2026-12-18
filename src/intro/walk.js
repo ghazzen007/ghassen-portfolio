@@ -15,6 +15,36 @@ const keyedFrag = /* glsl */`
     gl_FragColor = vec4(col * opacity, a * opacity);   // the clip is premultiplied
     #include <colorspace_fragment>
   }`;
+// the still: Ghassen cut out of a real photo (straight alpha). He rises out of the floor behind a burning
+// gold line, rim-lit in gold from the right and emerald from the left, and the hem of the cape breathes.
+const stillFrag = /* glsl */`
+  uniform sampler2D map; uniform float opacity; uniform float shadow; uniform vec3 tint;
+  uniform float time; uniform float reveal; uniform vec3 gold; uniform vec3 emerald;
+  varying vec2 vUv;
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+  void main(){
+    vec2 uv = vUv;
+    float low = smoothstep(0.62, 0.02, uv.y) * smoothstep(0.06, 0.26, abs(uv.x - 0.42));
+    uv.x += sin(uv.y * 11.0 - time * 1.7 + uv.x * 3.0) * 0.005 * low;
+    vec4 t = texture2D(map, uv);
+    float a = t.a;
+    // soft rim: how much of the light side is empty, sampled at two distances
+    float rimG = a * (1.0 - 0.5 * (texture2D(map, uv + vec2(0.003, 0.0015)).a + texture2D(map, uv + vec2(0.0065, 0.003)).a));
+    float rimE = a * (1.0 - 0.5 * (texture2D(map, uv + vec2(-0.003, 0.001)).a + texture2D(map, uv + vec2(-0.0065, 0.002)).a));
+    float h = uv.y + (noise(uv * vec2(16.0, 34.0) + time * 0.5) - 0.5) * 0.08;
+    float front = reveal * 1.2 - 0.08;
+    float vis = smoothstep(front + 0.012, front - 0.012, h);
+    float edge = smoothstep(0.035, 0.0, abs(h - front)) * (1.0 - smoothstep(0.95, 1.0, reveal));
+    float A = a * opacity * max(vis, edge);
+    if (shadow > 0.5) { gl_FragColor = vec4(tint * a * opacity * vis, a * opacity * vis); return; }
+    vec3 col = pow(t.rgb, vec3(0.92)) * 1.1;
+    col += gold * rimG * 0.9 + emerald * rimE * 0.45;
+    col = mix(col, gold * 2.5, edge);
+    gl_FragColor = vec4(col * A, A);
+    #include <colorspace_fragment>
+  }`;
 const vert = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 
 function placeholderFigure() {
@@ -37,8 +67,13 @@ function placeholderFigure() {
 
 export async function buildWalk({ base, title, capture }) {
   const { scene, font, capH, layout } = title;
-  let tex, video = null, path = null, aspect = 0.5;
-  try {
+  let tex, video = null, path = null, aspect = 0.5, still = false;
+  const stillTex = await new Promise(res => new THREE.TextureLoader().load(`${base}img/hero-cut.webp`, res, undefined, () => res(null)));
+  if (stillTex) {
+    still = true; tex = stillTex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    aspect = stillTex.image.width / stillTex.image.height;
+    path = { duration: 6, fps: 30, cx: null, heightFrac: 0.9 };
+  } else try {
     const meta = await (await fetch(`${base}video/walk.json`)).json();
     video = document.createElement('video');
     Object.assign(video, { src: `${base}video/walk-keyed.mp4`, muted: true, playsInline: true, preload: 'auto', crossOrigin: 'anonymous' });
@@ -52,8 +87,9 @@ export async function buildWalk({ base, title, capture }) {
 
   const dur = path.duration;
   const mats = [0, 1].map(s => new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, opacity: { value: 0 }, shadow: { value: s }, tint: { value: new THREE.Color('#010604') } },
-    vertexShader: vert, fragmentShader: keyedFrag, transparent: true, premultipliedAlpha: true, depthWrite: false,
+    uniforms: { map: { value: tex }, opacity: { value: 0 }, shadow: { value: s }, tint: { value: new THREE.Color('#010604') },
+      time: { value: 0 }, reveal: { value: 0 }, gold: { value: new THREE.Color('#ffc46b') }, emerald: { value: new THREE.Color('#13a866') } },
+    vertexShader: vert, fragmentShader: still ? stillFrag : keyedFrag, transparent: true, premultipliedAlpha: true, depthWrite: false,
   }));
   // person height: from just above the hair to mid-thigh fills ~92% of the frame in the source clip
   const personH = capH * 2.05;
@@ -115,15 +151,17 @@ export async function buildWalk({ base, title, capture }) {
     const visH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distToCam;
     const visW = visH * camera.aspect;
     let cx;
-    if (path.cx) { const i = Math.min(path.cx.length - 1, Math.floor(t * path.fps)); cx = path.cx[Math.max(0, i)]; }
+    if (still) { cx = 0.73 - 0.015 * THREE.MathUtils.smoothstep(t, 0, dur); }
+    else if (path.cx) { const i = Math.min(path.cx.length - 1, Math.floor(t * path.fps)); cx = path.cx[Math.max(0, i)]; }
     else { const e = 1 - Math.pow(1 - Math.min(1, t / (dur * 0.55)), 2.2); cx = THREE.MathUtils.lerp(-0.12, 0.74, e); }
-    const scale = visH / personH * (path.heightFrac || 0.95);
+    const scale = visH / personH * (path.heightFrac || 0.95) * (still ? 1 + 0.025 * THREE.MathUtils.smoothstep(t, 0, dur) : 1);
     person.scale.setScalar(scale);
     const worldX = camera.position.x + (cx - 0.5) * visW;
-    const bottomY = camera.position.y - visH / 2 - personH * scale * 0.02;
+    const bottomY = camera.position.y - visH / 2 + (still ? visH * 0.03 : -personH * scale * 0.02);
     person.position.set(worldX, bottomY + (personH * scale) / 2, zP);
     shadow.scale.copy(person.scale);
     shadow.position.set(worldX + 1.6, person.position.y + 0.4, 0.05);
+    for (const m of mats) { m.uniforms.time.value = t; m.uniforms.reveal.value = still ? THREE.MathUtils.smoothstep(t, 0.05, 1.6) : 1; }
     mats[0].uniforms.opacity.value = t > 0 ? 1 : 0;
     mats[1].uniforms.opacity.value = t > 0 ? 0.45 : 0;
     if (video && playing && video.paused && t > 0 && t < dur) video.play().catch(() => {});

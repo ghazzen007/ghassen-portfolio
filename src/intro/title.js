@@ -90,7 +90,7 @@ function wallMaterial(atlas, cols, rows, count) {
         float u = dot(vPos.xy, t);
         float tileW = uDepth * 1.62;
         float cellX = floor(u / tileW);
-        vec2 uv = vec2(fract(u / tileW), vPos.z / uDepth);
+        vec2 uv = vec2(fract(u / tileW), 1.0 - vPos.z / uDepth);   // picture tops toward the front face (screen-up in the corridor)
         float facing = step(0.0, n.x) + 2.0 * step(0.0, n.y);
         vec2 cellId = vec2(cellX, facing);
 

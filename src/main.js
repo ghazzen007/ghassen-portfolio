@@ -64,7 +64,7 @@ function resize() {
   if (CAPTURE) { W = +q.get('w') || 1920; H = +q.get('h') || 1080; }
   stage.style.setProperty('--fh', `${H}px`);
   stage.classList.toggle('boxed', !wide && !CAPTURE);
-  const pr = CAPTURE ? 1 : Math.min(devicePixelRatio, W > 1600 ? 1.25 : 1.6);
+  const pr = CAPTURE ? (+q.get('pr') || 1) : Math.min(devicePixelRatio, W > 1600 ? 1.25 : 1.6);
   renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
   composer.setPixelRatio(pr); composer.setSize(W, H);
   screenRT.setSize(Math.round(W * pr), Math.round(H * pr));
@@ -76,7 +76,8 @@ resize(); addEventListener('resize', resize);
 const loadBar = $('#load i');
 const progress = p => { if (loadBar) loadBar.style.width = `${Math.round(p * 100)}%`; };
 progress(0.1);
-const title = await buildTitle({ renderer, jobLines: profile.metalTitle });
+const atlasImage = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `${BASE}img/corridor-atlas.jpg`; });
+const title = await buildTitle({ renderer, jobLines: profile.metalTitle, atlasImage, atlasGrid: { cols: 4, rows: 3, count: 12 }, atlasCount: 12 });
 progress(0.45);
 const comic = await buildComic({ base: BASE });
 progress(0.75);
