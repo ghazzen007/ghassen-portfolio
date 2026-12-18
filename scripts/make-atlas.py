@@ -39,3 +39,25 @@ for slot, i in enumerate(order):
     atlas.paste(tiles[i], ((slot % COLS) * CW, (slot // COLS) * CH))
 atlas.save(OUT, quality=88, optimize=True, progressive=True)
 print('atlas', atlas.size)
+
+# project covers for the site's work cards (the card's own name label sits bottom-left over them)
+covers = [('credishield', 'SaaS · Voice AI'), ('jarvis', 'AI assistant · PWA'), ('sentinelle', 'National hackathon'),
+          ('silentlink', 'Accessibility AI'), ('pfedigest', 'Automation'), ('smartspace', 'REST API · team of 5')]
+for k, (slug, tag) in enumerate(covers):
+    Wc, Hc = 1600, 900
+    yy, xx = np.mgrid[0:Hc, 0:Wc].astype(np.float32)
+    r = np.sqrt(((xx - Wc * 0.72) / Wc) ** 2 + ((yy - Hc * 0.3) / Wc) ** 2)
+    base = np.array([10, 74, 49]) * (0.3 + 1.25 * np.exp(-r * 2.8))[..., None] + np.array([19, 168, 102]) * (0.55 * np.exp(-r * 4.5))[..., None]
+    s = 20; gx, gy = (xx + yy) / 1.414, (xx - yy) / 1.414
+    dot = np.sqrt(((gx % s) / s - .5) ** 2 + ((gy % s) / s - .5) ** 2)
+    base *= 1 - 0.5 * (dot < 0.38 * np.clip(r * 1.8, 0, 1))[..., None]
+    im = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    big = anton(760)
+    outer = Image.new('L', (Wc, Hc)); ImageDraw.Draw(outer).text((Wc - 60, Hc + 120), f'0{k + 1}', font=big, anchor='rs', fill=255, stroke_width=4, stroke_fill=255)
+    inner = Image.new('L', (Wc, Hc)); ImageDraw.Draw(inner).text((Wc - 60, Hc + 120), f'0{k + 1}', font=big, anchor='rs', fill=255)
+    ring = Image.fromarray(np.clip(np.array(outer).astype(int) - np.array(inner), 0, 255).astype(np.uint8))
+    im.paste((255, 196, 107), (0, 0), ring)                     # hollow gold numeral
+    d.text((44, 40), tag.upper(), font=anton(44), fill=(255, 196, 107))
+    d.line((44, 122, 260, 122), fill=(255, 196, 107), width=4)
+    im.save(f'{IMG}/proj-{slug}.jpg', quality=86, optimize=True, progressive=True)
+print('covers', len(covers))
