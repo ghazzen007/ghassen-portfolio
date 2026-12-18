@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { buildTitle } from '/src/intro/title.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const cam = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.05, 2000);
+const title = await buildTitle({ renderer });
+window.__render = (t) => { title.update(cam, t); renderer.render(title.scene, cam); return true; };
+const q = new URLSearchParams(location.search);
+if (q.has('t')) { window.__render(+q.get('t')); window.__ready = true; }
+else { const t0 = performance.now(); (function loop(){ window.__render((performance.now()-t0)/1000); requestAnimationFrame(loop); })(); window.__ready = true; }
+</script></body></html>

@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import '@fontsource/anton/400.css';
+import '@fontsource/bangers/400.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/800.css';
+import './style.css';
+import { profile } from './content.js';
+import { renderSections } from './sections.js';
+import { buildTitle } from './intro/title.js';
+import { buildComic } from './intro/comic.js';
+import { buildWalk } from './intro/walk.js';
+
+const BASE = import.meta.env.BASE_URL;
+const q = new URLSearchParams(location.search);
+const CAPTURE = q.has('capture');            // deterministic frame-by-frame rendering for the trailer
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches && !CAPTURE;
+const $ = s => document.querySelector(s);
+
+renderSections();
+
+// ---------- renderer & post ----------
+const stage = $('#stage');
+const canvas = $('#gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 3000);
+
+const FilmShader = {
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.06 }, vignette: { value: 0.9 }, ca: { value: 0.0015 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float vignette; uniform float ca; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time * 61.7) * 43758.5453); }
+    void main(){
+      vec2 d = (vUv - 0.5);
+      vec3 c;
+      c.r = texture2D(tDiffuse, vUv + d * ca).r; c.g = texture2D(tDiffuse, vUv).g; c.b = texture2D(tDiffuse, vUv - d * ca).b;
+      c *= 1.0 - vignette * dot(d, d) * 1.1;
+      c += (h(vUv * 1000.0) - 0.5) * grain;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
+
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(new THREE.Scene(), camera);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.82);
+const film = new ShaderPass(FilmShader);
+composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(film);
+const screenRT = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
+
+let W = 1, H = 1;
+function resize() {
+  const vw = innerWidth, vh = innerHeight;
+  // phones in portrait get a letterboxed 16:9 film frame; wide screens are full bleed
+  const wide = vw / vh > 1.35;
+  W = vw; H = wide ? vh : Math.round(vw * 9 / 16);
+  if (CAPTURE) { W = +q.get('w') || 1920; H = +q.get('h') || 1080; }
+  stage.style.setProperty('--fh', `${H}px`);
+  stage.classList.toggle('boxed', !wide && !CAPTURE);
+  const pr = CAPTURE ? 1 : Math.min(devicePixelRatio, W > 1600 ? 1.25 : 1.6);
+  renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
+  composer.setPixelRatio(pr); composer.setSize(W, H);
+  screenRT.setSize(Math.round(W * pr), Math.round(H * pr));
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+}
+resize(); addEventListener('resize', resize);
+
+// ---------- build the film ----------
+const loadBar = $('#load i');
+const progress = p => { if (loadBar) loadBar.style.width = `${Math.round(p * 100)}%`; };
+progress(0.1);
+const title = await buildTitle({ renderer, jobLines: profile.metalTitle });
+progress(0.45);
+const comic = await buildComic({ base: BASE });
+progress(0.75);
+const walk = await buildWalk({ base: BASE, title, capture: CAPTURE });
+progress(0.95);
+
+const T = {
+  comicEnd: comic.total,                      // the monitor shot ends: we are inside the screen
+  titleFly: title.durations.fly,
+  walkStart: comic.total + title.durations.fly + title.durations.hold,
+};
+T.walkEnd = T.walkStart + walk.duration;
+T.end = T.walkStart + Math.max(walk.duration, 5.2);
+
+// pre-render every part once so nothing compiles in the middle of the film
+renderPass.scene = comic.scene; renderPass.camera = comic.camera; composer.render();
+title.update(camera, T.titleFly); renderer.render(title.scene, camera);
+renderer.compile(title.scene, camera);
+progress(1);
+
+// ---------- overlays ----------
+const sfxEl = $('#sfx');
+const bars = $('#bars');
+const logo = $('#logo');
+const hero = $('#hero-text');
+const mouse = { x: 0, y: 0, active: false };
+addEventListener('pointermove', e => {
+  if (state.t < T.walkEnd) return;
+  const r = canvas.getBoundingClientRect();
+  mouse.x = ((e.clientX - r.left) / r.width) * 2 - 1; mouse.y = -(((e.clientY - r.top) / r.height) * 2 - 1); mouse.active = true;
+});
+
+function showSfx(s) {
+  if (!s) { sfxEl.style.opacity = 0; return; }
+  if (sfxEl.textContent !== s.text) sfxEl.textContent = s.text;
+  const pop = Math.min(1, s.age / 0.14);
+  const scale = s.age < 0.14 ? 0.3 + pop * 1.0 : 1.3 - Math.min(0.3, (s.age - 0.14) * 0.6);
+  sfxEl.style.opacity = 1;
+  sfxEl.style.left = `${s.x * 100}%`; sfxEl.style.top = `${s.y * 100}%`;
+  sfxEl.style.transform = `translate(-50%,-50%) rotate(${s.r}deg) scale(${scale})`;
+}
+
+// ---------- the clock ----------
+const state = { t: 0, playing: false, done: false };
+const audio = $('#score');
+
+function frame(t) {
+  state.t = t;
+  film.uniforms.time.value = t;
+  if (t < T.comicEnd) {
+    // comic + monitor. During the monitor shot the screen shows the corridor, already moving.
+    const s = comic.update(t, W / H);
+    showSfx(s);
+    if (t > comic.monitorStart - 0.6) {
+      title.update(camera, t - T.comicEnd);
+      renderer.setRenderTarget(screenRT); renderer.render(title.scene, camera); renderer.setRenderTarget(null);
+      comic.uniforms.tScreen.value = screenRT.texture;
+    }
+    renderPass.scene = comic.scene; renderPass.camera = comic.camera;
+    bloom.strength = 0.2; bloom.threshold = 0.93;
+    bars.style.setProperty('--b', 1); bars.style.visibility = 'visible';
+  } else {
+    showSfx(null);
+    const tt = t - T.comicEnd;
+    title.update(camera, Math.min(tt, T.walkEnd), mouse);
+    const w = walk.update(t - T.walkStart, camera, state.playing);
+    renderPass.scene = title.scene; renderPass.camera = camera;
+    bloom.strength = 0.32; bloom.threshold = 0.92;
+    // the black widescreen bars slide away when the title lands
+    const b = 1 - THREE.MathUtils.smoothstep(tt, T.titleFly - 0.6, T.titleFly + 0.8);
+    bars.style.setProperty('--b', b);
+    bars.style.visibility = b < 0.01 ? 'hidden' : 'visible';
+    logo.classList.toggle('on', w.logoOn);
+    hero.style.opacity = w.textOn;
+    hero.style.pointerEvents = w.textOn > 0.5 ? 'auto' : 'none';
+    hero.style.setProperty('--x', `${w.screen.titleBottomLeft.x * 100}%`);
+    hero.style.setProperty('--y', `${w.screen.titleBottomLeft.y * 100}%`);
+  }
+  composer.render();
+}
+
+let raf = 0, t0 = 0;
+function loop(now) {
+  const t = (now - t0) / 1000;
+  frame(Math.min(t, T.end));
+  if (t >= T.end && !state.done) finish();
+  raf = requestAnimationFrame(loop);
+}
+
+function play() {
+  document.body.classList.add('playing');
+  document.body.classList.remove('finished');
+  state.playing = true; state.done = false;
+  walk.reset();
+  cancelAnimationFrame(raf);
+  t0 = performance.now();
+  if (audio) { audio.currentTime = 0; audio.play().catch(() => {}); }
+  raf = requestAnimationFrame(loop);
+}
+function finish() {
+  state.done = true;
+  document.body.classList.add('finished');
+}
+function skip() {
+  if (audio) audio.pause();
+  t0 = performance.now() - T.end * 1000;
+  frame(T.end); finish();
+}
+
+$('#enter').addEventListener('click', () => { $('#gate').classList.add('gone'); play(); });
+$('#gate-skip').addEventListener('click', () => { $('#gate').classList.add('gone'); state.playing = true; cancelAnimationFrame(raf); t0 = performance.now() - T.end * 1000; raf = requestAnimationFrame(loop); skip(); });
+$('#skip').addEventListener('click', skip);
+$('#replay').addEventListener('click', () => { scrollTo({ top: 0, behavior: 'instant' }); play(); });
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'r' || e.key === 'R') { scrollTo({ top: 0, behavior: 'instant' }); $('#gate').classList.add('gone'); play(); }
+  if (e.key === 'Escape' && state.playing && !state.done) skip();
+});
+
+document.body.classList.add('ready');
+
+if (CAPTURE) {
+  $('#gate').classList.add('gone');
+  document.body.classList.add('playing', 'capture');
+  state.playing = false;
+  window.__T = T;
+  window.__frame = async t => { await walk.seek(t - T.walkStart); frame(t); return true; };
+  window.__ready = true;
+} else if (REDUCED) {
+  $('#gate').classList.add('gone');
+  state.playing = true; t0 = performance.now() - T.end * 1000; raf = requestAnimationFrame(loop); skip();
+}

@@ -1,0 +1,35 @@
+{
+  "name": "ghassen-portfolio",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ghazzen007/ghassen-portfolio.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ghazzen007/ghassen-portfolio/issues"
+  },
+  "homepage": "https://github.com/ghazzen007/ghassen-portfolio#readme",
+  "dependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "gsap": "^3.15.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "opentype.js": "^2.0.2",
+    "vite": "^8.4.4"
+  },
+  "type": "module"
+}
