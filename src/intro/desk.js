@@ -18,7 +18,7 @@ const ROWS = [
 // the screen is 16:9 so that, when it fills the frame, it lines up 1:1 with the corridor render
 export const SCREEN = { w: 32, h: 18, center: new THREE.Vector3(0, 15.2, -27) };
 
-export function buildDesk({ renderer, typing }) {
+export function buildDesk({ renderer, typing, uiScale = 1 }) {
   RectAreaLightUniformsLib.init();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#020403');
@@ -127,7 +127,8 @@ export function buildDesk({ renderer, typing }) {
   foot.position.set(0, -SCREEN.center.y - 0.0, -0.5); mon.add(foot);
 
   // screen: the assistant's analysis (a canvas) or the live corridor
-  const ui = document.createElement('canvas'); ui.width = 1920; ui.height = 1080;
+  // drawn in a 1920x1080 design space; the trailer draws it at 2x so the text stays sharp in 4K
+  const ui = document.createElement('canvas'); ui.width = 1920 * uiScale; ui.height = 1080 * uiScale;
   const uiTex = new THREE.CanvasTexture(ui); uiTex.colorSpace = THREE.SRGBColorSpace; uiTex.anisotropy = 8;
   const screenUniforms = { tUI: { value: uiTex }, tLive: { value: null }, live: { value: 0 }, gain: { value: 0.92 }, time: { value: 0 } };
   const screenMat = new THREE.ShaderMaterial({
@@ -136,10 +137,17 @@ export function buildDesk({ renderer, typing }) {
     fragmentShader: `uniform sampler2D tUI; uniform sampler2D tLive; uniform float live; uniform float gain; uniform float time; varying vec2 vUv;
       void main(){
         vec3 u = texture2D(tUI, vUv).rgb * gain;
-        // faint scanlines on the UI only, never on the live window
-        u *= 0.96 + 0.04 * sin(vUv.y * 1080.0 * 3.14159);
+        // very faint scanlines on the UI only (never on the live window), and the glass catching the room
+        u *= 0.985 + 0.015 * sin(vUv.y * 540.0 * 3.14159);
+        float glass = smoothstep(0.0, 0.5, vUv.x + vUv.y * 0.55 - 0.42) * (1.0 - smoothstep(0.5, 1.0, vUv.x + vUv.y * 0.55 - 0.42));
+        u += vec3(0.55, 0.75, 0.7) * glass * 0.035;
         vec3 l = live > 0.0 ? texture2D(tLive, vUv).rgb : vec3(0.0);
-        gl_FragColor = vec4(mix(u, l, live), 1.0);
+        // the analysis opens from the centre onto the live corridor, behind a thin emerald ring
+        float r = length((vUv - 0.5) * vec2(1.7778, 1.0));
+        float R = live * 1.25;
+        float m = live >= 1.0 ? 1.0 : 1.0 - smoothstep(R - 0.07, R, r);
+        float ring = live > 0.0 ? exp(-pow((r - R + 0.02) / 0.018, 2.0)) * (1.0 - smoothstep(0.8, 1.0, live)) : 0.0;
+        gl_FragColor = vec4(mix(u, l, m) + vec3(0.25, 1.0, 0.72) * ring * 1.4, 1.0);
       }`,
   });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), screenMat);

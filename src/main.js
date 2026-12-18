@@ -36,15 +36,16 @@ renderer.toneMappingExposure = 1.05;
 const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 3000);
 
 const FilmShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.06 }, vignette: { value: 0.9 }, ca: { value: 0.0015 }, fade: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.06 }, vignette: { value: 0.9 }, ca: { value: 0.0015 }, fade: { value: 0 }, lift: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float vignette; uniform float ca; uniform float fade; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float vignette; uniform float ca; uniform float fade; uniform float lift; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time * 61.7) * 43758.5453); }
     void main(){
       vec2 d = (vUv - 0.5);
       vec3 c;
       c.r = texture2D(tDiffuse, vUv + d * ca).r; c.g = texture2D(tDiffuse, vUv).g; c.b = texture2D(tDiffuse, vUv - d * ca).b;
       c *= 1.0 - vignette * dot(d, d) * 1.1;
+      c = c * (1.0 + lift) + lift * vec3(0.05, 0.09, 0.07);
       c += (h(vUv * 1000.0) - 0.5) * grain;
       gl_FragColor = vec4(c * (1.0 - fade), 1.0);
     }`,
@@ -60,14 +61,25 @@ const PanBlurShader = {
       gl_FragColor = c / 16.0; }`,
 };
 
+// radial blur from the centre: the moment we punch through the monitor into the corridor
+const ZoomBlurShader = {
+  uniforms: { tDiffuse: { value: null }, amount: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+    void main(){ vec2 d = vUv - 0.5; vec4 c = vec4(0.0);
+      for (int i = 0; i < 20; i++) { c += texture2D(tDiffuse, 0.5 + d * (1.0 - amount * float(i) / 19.0)); }
+      gl_FragColor = c / 20.0; }`,
+};
+
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(new THREE.Scene(), camera);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.82);
 const film = new ShaderPass(FilmShader);
 if (CAPTURE) { film.uniforms.grain.value = 0.032; film.uniforms.ca.value = 0.0008; }   // the recording stays crisp through LinkedIn's re-encode
 const panBlur = new ShaderPass(PanBlurShader); panBlur.enabled = false;
+const zoomBlur = new ShaderPass(ZoomBlurShader); zoomBlur.enabled = false;
 const bokeh = new BokehPass(new THREE.Scene(), camera, { focus: 10, aperture: 0.004, maxblur: 0.01 }); bokeh.enabled = false;
-composer.addPass(renderPass); composer.addPass(bokeh); composer.addPass(panBlur); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(film);
+composer.addPass(renderPass); composer.addPass(bokeh); composer.addPass(panBlur); composer.addPass(zoomBlur); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(film);
 const screenRT = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
 
 let W = 1, H = 1, hudSizer = null;
@@ -92,13 +104,12 @@ resize(); addEventListener('resize', resize);
 const loadBar = $('#load i');
 const progress = p => { if (loadBar) loadBar.style.width = `${Math.round(p * 100)}%`; };
 progress(0.1);
-const atlasImage = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `${BASE}img/corridor-atlas.jpg`; });
-const title = await buildTitle({ renderer, jobLines: profile.metalTitle, atlasImage, atlasGrid: { cols: 4, rows: 3, count: 12 }, atlasCount: 12 });
+const title = await buildTitle({ renderer, jobLines: profile.metalTitle });
 progress(0.45);
-const boot = await buildBoot({ base: BASE, renderer, hud: $('#hud') });
+const boot = await buildBoot({ base: BASE, renderer, hud: $('#hud'), uiScale: CAPTURE ? 2 : 1, barsOn: () => !stage.classList.contains('boxed') });
 hudSizer = boot.sizeHud; resize();
 progress(0.75);
-const walk = await buildWalk({ base: BASE, title, capture: CAPTURE });
+const walk = await buildWalk({ base: BASE, title, capture: CAPTURE, renderer });
 progress(0.9);
 // the projects reel exists only in the trailer recording
 const reelMod = CAPTURE ? await import('./projects3d/reel.js') : null;
@@ -106,11 +117,12 @@ const reel = reelMod ? await reelMod.buildReel({ renderer, font: title.font }) :
 progress(0.95);
 
 const T = {
-  comicEnd: boot.total,                       // the dive ends: we are inside the screen
+  comicEnd: boot.total,                       // the dive ends: the screen fills the frame and we cut to the corridor
+  titleStart: boot.total - boot.lead,         // the corridor is already flying on the monitor before the cut
   boot: boot.marks, typing: boot.typing,
   titleFly: title.durations.fly,
-  walkStart: boot.total + title.durations.fly + title.durations.hold,
 };
+T.walkStart = T.titleStart + title.durations.fly + title.durations.hold;
 T.walkEnd = T.walkStart + walk.duration;
 T.end = T.walkStart + Math.max(walk.duration, 5.2);
 if (reel) {
@@ -121,7 +133,7 @@ if (reel) {
 
 // pre-render every part once so nothing compiles in the middle of the film
 const bo = {};
-for (const t of [0.8, 3, 5.5, 8.5, 10]) { const o = boot.update(t, W / H, bo); renderPass.scene = o.scene; renderPass.camera = o.camera; bokeh.enabled = !!o.dof; if (o.dof) { bokeh.scene = o.scene; bokeh.camera = o.camera; } composer.render(); }
+for (const t of [0.8, 3, 4.5, 7.5, 9.8]) { const o = boot.update(t, W / H, bo); renderPass.scene = o.scene; renderPass.camera = o.camera; bokeh.enabled = !!o.dof; if (o.dof) { bokeh.scene = o.scene; bokeh.camera = o.camera; } composer.render(); }
 bokeh.enabled = false; boot.clearHud();
 title.update(camera, T.titleFly); renderer.render(title.scene, camera);
 renderer.compile(title.scene, camera);
@@ -157,15 +169,15 @@ const audio = $('#score');
 function frame(t) {
   state.t = t;
   film.uniforms.time.value = t;
-  panBlur.enabled = false;
+  panBlur.enabled = false; zoomBlur.enabled = false; film.uniforms.lift.value = 0;
   if (reel && t >= T.reel) { if (hudOn) { boot.clearHud(); hudOn = false; } bokeh.enabled = false; film.uniforms.fade.value = 0; bloom.radius = 0.6; reelFrame(t - T.reel); composer.render(); return; }
   if (t < T.comicEnd) {
     // the opening at the desk. From the monitor shot on, the screen shows the corridor, already moving.
     showSfx(null);
     const o = boot.update(t, W / H, bo);
     if (t > boot.monitorStart) {
-      // hold the corridor camera just inside the start until the very end of the dive
-      title.update(camera, Math.max(t - T.comicEnd, -0.2));
+      // the corridor, already flying, seen through the monitor
+      title.update(camera, t - T.titleStart);
       renderer.setRenderTarget(screenRT); renderer.render(title.scene, camera); renderer.setRenderTarget(null);
       boot.desk.screenUniforms.tLive.value = screenRT.texture;
     }
@@ -178,28 +190,39 @@ function frame(t) {
     }
     [bloom.strength, bloom.radius, bloom.threshold] = o.bloom;
     film.uniforms.fade.value = o.fade || 0;
+    punch(t);
     hudOn = true;
     bars.style.setProperty('--b', 1); bars.style.visibility = 'visible';
   } else {
     showSfx(null);
     if (hudOn) { boot.clearHud(); hudOn = false; }
     bokeh.enabled = false; film.uniforms.fade.value = 0; bloom.radius = 0.6;
-    const tt = t - T.comicEnd;
-    title.update(camera, Math.min(tt, T.walkEnd), mouse);
+    const tt = t - T.titleStart;
+    title.update(camera, Math.min(tt, (reel ? T.reel : T.walkEnd) - T.titleStart), mouse);
     const w = walk.update(t - T.walkStart, camera, state.playing);
     renderPass.scene = title.scene; renderPass.camera = camera;
     bloom.strength = 0.32; bloom.threshold = 0.92;
+    punch(t);
     // the black widescreen bars slide away when the title lands
     const b = 1 - THREE.MathUtils.smoothstep(tt, T.titleFly - 0.6, T.titleFly + 0.8);
     bars.style.setProperty('--b', b);
     bars.style.visibility = b < 0.01 ? 'hidden' : 'visible';
     logo.classList.toggle('on', w.logoOn);
+    logo.style.opacity = w.logo.toFixed(3);
     hero.style.opacity = w.textOn;
     hero.style.pointerEvents = w.textOn > 0.5 ? 'auto' : 'none';
     hero.style.setProperty('--x', `${w.screen.titleBottomLeft.x * 100}%`);
     hero.style.setProperty('--y', `${w.screen.titleBottomLeft.y * 100}%`);
   }
   composer.render();
+}
+
+// the punch through the monitor: a short radial blur and a lift of light, centred on the cut
+function punch(t) {
+  const x = (t - T.comicEnd) / 0.11;
+  const k = Math.abs(x) < 3 ? Math.exp(-x * x) : 0;
+  zoomBlur.enabled = k > 0.01; zoomBlur.uniforms.amount.value = 0.07 * k;
+  film.uniforms.lift.value = 0.22 * k;
 }
 
 // ---------- the projects reel (trailer only) ----------
@@ -215,10 +238,10 @@ function reelFrame(rt) {
   const r = reel.update(rt, W / H);
   renderPass.scene = reel.scene; renderPass.camera = reel.camera;
   bloom.strength = 0.28; bloom.threshold = 0.9;
-  const blur = Math.abs(r.speed) / FPS * 0.5;           // a 180-degree shutter
+  const blur = Math.abs(r.speed) / FPS * 0.3;           // a 108-degree shutter: crisp, with just enough smear
   panBlur.enabled = blur > 0.0004; panBlur.uniforms.amount.value = blur;
   bars.style.visibility = 'hidden';
-  logo.classList.remove('on'); hero.style.opacity = 0;
+  logo.classList.remove('on'); logo.style.opacity = 0; hero.style.opacity = 0;
   r.labels.forEach(l => {
     const el = reelCards[l.i];
     el.style.opacity = l.o.toFixed(3);
@@ -276,12 +299,27 @@ if (CAPTURE) {
   const card = $('#endcard'), flash = $('#flash');
   window.__frame = async t => {
     await walk.seek(Math.min(t, T.end) - T.walkStart);
-    frame(t < T.reel ? Math.min(t, T.end) : Math.min(t, T.card + 1.2));
-    const f = t < T.reel ? THREE.MathUtils.smoothstep(t, T.reel - 0.16, T.reel) : 1 - THREE.MathUtils.smoothstep(t, T.reel, T.reel + 0.45);
-    flash.style.opacity = f.toFixed(3);
-    const c = THREE.MathUtils.smoothstep(t, T.card, T.card + 0.5);
+    frame(t < T.reel ? t : Math.min(t, T.card + 1.2));
+    // into the reel: an anamorphic streak draws across the frame, opens into a flash, and clears on the projects
+    const ss = THREE.MathUtils.smoothstep;
+    const sx = ss(t, T.reel - 0.32, T.reel - 0.04) * 1.6 + ss(t, T.reel, T.reel + 0.5) * 0.4;
+    const sy = 0.035 + ss(t, T.reel - 0.06, T.reel + 0.08) * 2.4 + ss(t, T.reel + 0.08, T.reel + 0.6) * 1.5;
+    const fo = ss(t, T.reel - 0.32, T.reel - 0.22) * (1 - ss(t, T.reel + 0.1, T.reel + 0.55));
+    flash.style.opacity = fo.toFixed(3);
+    flash.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    if (t < T.reel) film.uniforms.lift.value = Math.max(film.uniforms.lift.value, 0.35 * ss(t, T.reel - 0.3, T.reel));
+    // the end card builds line by line
+    const c = ss(t, T.card, T.card + 0.45);
     card.style.opacity = c;
-    card.querySelector('h2').style.transform = `scale(${1.08 - 0.08 * THREE.MathUtils.smoothstep(t, T.card, T.card + 3)})`;
+    const step = (el, t0, dy = 26) => { const k = ss(t, T.card + t0, T.card + t0 + 0.55); el.style.opacity = k.toFixed(3); el.style.transform = `translateY(${((1 - k) * dy).toFixed(2)}px)`; };
+    step(card.querySelector('p'), 0.15);
+    const h2 = card.querySelector('h2');
+    const hk = ss(t, T.card + 0.3, T.card + 0.9);
+    h2.style.opacity = hk.toFixed(3);
+    h2.style.transform = `scale(${(1.1 - 0.1 * ss(t, T.card + 0.3, T.card + 3.6)).toFixed(4)})`;
+    h2.style.backgroundPosition = `${(-40 + 180 * ss(t, T.card + 0.7, T.card + 2.3)).toFixed(1)}% 0, 0 0`;
+    step(card.querySelector('span'), 0.85);
+    step(card.querySelector('.cta-link'), 1.25, 18);
     return true;
   };
   window.__ready = true;

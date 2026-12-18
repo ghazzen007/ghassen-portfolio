@@ -1,6 +1,6 @@
 # Ghassen Jdidi · cinematic portfolio
 
-A developer portfolio that opens like a film. 02:14 a.m. in Ariana: a macro on a glowing keyboard as Ghassen types `jarvis --analyze ghassen`, then Ghassen at his desk with his code and his assistant live on the monitors, a face scan that locks onto him and decodes his profile, Enter, the analysis report, and a dive through the screen into a corridor of his projects that rises to reveal **GHASSEN** cut through brushed iron on emerald. The real Ghassen walks in, the name becomes the logo and his job title swings open. His projects show as 3D icons, on the cards and in the trailer. Below it, a scrollable portfolio built from his CV.
+A developer portfolio that opens like a film. 02:14 a.m. in Ariana: a macro on a glowing keyboard as Ghassen types `jarvis --analyze ghassen`, then Ghassen at his desk with his code and his assistant live on the monitors. Cut on Enter: the camera cranes up to the monitor, which runs an identity analysis (his real photo prints line by line and stays still, his details decode, 99.8 % match, IDENTITY CONFIRMED). The screen opens onto a gunmetal corridor already in flight and the camera dives through it, rising to reveal **GHASSEN** cut through brushed iron on emerald. The name burns away in sparks, his job title swings open and he rises out of the light. His projects show as 3D icons, on the cards and in the trailer. Below it, a scrollable portfolio built from his CV.
 
 Built with Vite, plain JavaScript and Three.js. The score and sound effects are synthesised in code (`scripts/make-score.py`), so they are original.
 
@@ -19,12 +19,13 @@ Press **R** to replay the intro, **Esc** or "Skip intro" to skip. People with re
 The intro (`src/intro/boot.js`, `src/intro/desk.js`) mixes a 3D desk built in code with two photos of Ghassen:
 
 ```bash
-python3 scripts/make-face.py               # his selfie -> public/img/face-ecu.jpg, its matte and the face mesh for the scan
+python3 scripts/make-face.py               # his selfie -> src-art/face/: the face plate, its matte and the face mesh
+python3 scripts/make-id.py                 # -> public/img/id-portrait.jpg + id-mesh.json, the photo the monitor prints
 python3 scripts/make-hero.py               # src-art/hero/hero-desk-v2.jpg -> public/img/hero-desk.jpg and its matte
                                            # (face position and monitor corners live in public/img/hero-desk.json)
 python3 scripts/upscale.py                 # the doom-suit photo: cut out + EDSR x4 -> src-art/doom-cut-x4.png
 node scripts/render-icons.cjs              # (dev server running) the six 3D project icons -> src-art/icons/
-python3 scripts/make-atlas.py src-art/panels public/img/corridor-atlas.jpg   # corridor walls, covers, icon-*.webp
+python3 scripts/make-atlas.py src-art/panels /tmp/atlas.jpg   # project covers and icon-*.webp (the corridor walls are now procedural)
 npm run score                              # the site's score -> public/audio/score.mp3
 ```
 
@@ -34,7 +35,7 @@ The 3D project icons are built in code (`src/projects3d/icons.js`); preview them
 
 ```bash
 npm run dev                                                   # in another terminal
-node scripts/capture-trailer.cjs trailer-4k.mp4 30 1920 1080 2 2
+node scripts/capture-trailer.cjs trailer-4k.mp4 30 1920 1080 2 3
 node scripts/capture-showcase.cjs trailer-4k showcase-4k.mp4  # the vertical laptop cut for phones
 ```
 

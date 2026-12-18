@@ -1,6 +1,6 @@
 """Face close-up plate for the intro's identity scan, from Ghassen's real selfie (no AI on the face).
    rembg matte + EDSR x4 (tiled) -> 3840x2160 plate with the face left of centre, plus the face mesh in plate coords.
-   /root/.venv-sr/bin/python scripts/make-face.py selfie.jpg face-full.json public/img
+   /root/.venv-sr/bin/python scripts/make-face.py selfie.jpg face-full.json src-art/face
    face-full.json comes from the MediaPipe face landmarker (478 points, tesselation edges)."""
 import sys, json, cv2, numpy as np
 from PIL import Image, ImageOps

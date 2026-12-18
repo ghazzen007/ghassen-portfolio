@@ -2,7 +2,7 @@
 
 Everything here is generated from oscillators and noise, so the soundtrack is original and free to use.
 Run:  python3 scripts/make-score.py public/audio/score.wav  (then encode to mp3 with ffmpeg)
-Trailer: python3 scripts/make-score.py out.wav '{"reel":25.8,"marks":[...],"card":35.95,"total":40.15}'
+Trailer: python3 scripts/make-score.py out.wav '{"reel":23.3,"marks":[...],"card":33.45,"total":37.65}'
   (capture-trailer.cjs passes the timeline it reads from the page, so the hits land on the frames.)
 The timings below must match src/intro/boot.js (BOOT, the typing schedule) and src/intro/title.js (T_FLY, T_HOLD).
 """
@@ -14,8 +14,10 @@ from scipy.signal import butter, sosfilt, fftconvolve
 
 SR = 48000
 # the opening at the desk (src/intro/boot.js BOOT)
-BOOT = dict(k=0.0, a=1.7, c=4.5, d=7.0, enter=7.95, live=9.25, total=10.6)
-COMIC_END = BOOT['total']                # 10.6: the dive ends, we are inside the screen
+BOOT = dict(k=0.0, a=1.7, e=4.15, enter=4.4, id=6.6, dive=9.0, live=9.4, total=10.9,
+            panels=4.6, print0=5.9, print1=7.5, fields=6.4, match0=6.7, match1=8.0, ok=8.05, hello=8.25, launch=8.75, launch1=9.35)
+COMIC_END = BOOT['total']                # 10.9: the screen fills the frame, cut to the corridor
+TITLE_START = BOOT['live']               # the corridor is already flying on the monitor
 
 
 def typing_schedule(cmd='jarvis --analyze ghassen'):
@@ -33,8 +35,8 @@ def typing_schedule(cmd='jarvis --analyze ghassen'):
     out.append((BOOT['enter'], '\n'))
     return out
 FLY, HOLD, WALK = 6.2, 1.2, 6.0
-LAND = COMIC_END + FLY                   # 18.1: the title lands
-WALK_START = COMIC_END + FLY + HOLD      # 19.3
+LAND = TITLE_START + FLY                 # 15.6: the title lands
+WALK_START = TITLE_START + FLY + HOLD    # 16.8: the title burns away, the hero rises
 END = WALK_START + WALK + 3.5            # the site's intro: the tail rings out after the hero appears
 TL = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None   # the trailer's timeline (projects reel + end card)
 
@@ -227,7 +229,7 @@ def blip(f=1760, d=0.09, a=0.002):
 def sweep(d, f0, f1, q=0.6):
     t = t_(d)
     ph = 2 * np.pi * np.cumsum(np.exp(np.linspace(np.log(f0), np.log(f1), len(t)))) / SR
-    n = bp(rng.standard_normal(len(t)), min(f0, f1) * 2, max(f0, f1) * 6)
+    n = bp(rng.standard_normal(len(t)), min(f0, f1) * 2, min(max(f0, f1) * 6, SR / 2 - 500))
     return (np.sin(ph) * 0.4 + n * 0.25 * q) * np.sin(np.pi * np.linspace(0, 1, len(t))) ** 1.5
 
 
@@ -247,12 +249,25 @@ if os.environ.get('SCORE_STEM') == 'sfx':
         return np.zeros(64)
     drone = choir = braam = riser = taiko = tick = _mute
 
-A, C, D, ENTER, LIVE = BOOT['a'], BOOT['c'], BOOT['d'], BOOT['enter'], BOOT['live']
+def crackle(d, density=140, seed=3):
+    """fire: short bright clicks over a soft roar"""
+    r = np.random.default_rng(seed); n = int(d * SR); sig = np.zeros(n)
+    for tt in np.sort(r.uniform(0, d, int(density * d))):
+        k = int(tt * SR); ln = int(r.uniform(0.002, 0.012) * SR)
+        if k + ln >= n:
+            continue
+        sig[k:k + ln] += r.standard_normal(ln) * np.exp(-np.arange(ln) / (ln * 0.25)) * r.uniform(0.15, 1.0)
+    roar = lp(r.standard_normal(n), 700) * 0.5
+    return bp(sig, 900, 8000) + roar
+
+
+B = BOOT
+A, E, ENTER, LIVE, CUT = B['a'], B['e'], B['enter'], B['live'], COMIC_END
 # the room at 2 a.m.: air, a low hum, the computer's fan
-air = lp(rng.standard_normal(int((COMIC_END + 0.5) * SR)), 900) * 0.6
+air = lp(rng.standard_normal(int((CUT + 0.5) * SR)), 900) * 0.6
 air *= np.minimum(1, t_(len(air) / SR) / 0.6)
 add(0, air, 0.03)
-hum = drone(COMIC_END + 0.4, 32.7)
+hum = drone(CUT + 0.4, 32.7)
 hum *= np.minimum(1, t_(len(hum) / SR) / 1.5)
 add(0, hum, 0.12)
 
@@ -268,44 +283,59 @@ add(A, noise_hit(0.8, 80, 1800, 0.25), 0.3)
 for k, at in enumerate([0.02, 0.18, 0.32, 0.75, 0.88]):
     add(A + at, blip(1320 + 220 * (k % 3), 0.07), 0.07, pan=-0.5 + k * 0.2)
 add(A + 1.12, blip(1975, 0.08), 0.12); add(A + 1.2, blip(2637, 0.12), 0.12)          # SUBJECT LOCKED
+add(A + 1.6, riser(E - A - 1.5, 60, 420), 0.22)                                         # the held breath before ENTER
 
-# the push into his face, then the scan
-add(C - 0.55, riser(0.6, 200, 2400), 0.35)
-add(C - 0.5, whoosh(0.6, 300, 8000, rev=True), 0.4)
-add(C, taiko(0.75, 1.8), 0.8)
-add(C, noise_hit(1.2, 60, 2200, 0.35), 0.45)
-add(C, braam(1.6, 61.7, 0.45), 0.35)
-add(C + 0.1, sweep(1.35, 340, 1500), 0.16)
-for k in range(26):                                       # the identity panel decoding
-    add(C + 0.65 + k * 0.055, blip(2400 + 300 * (k % 4), 0.025), 0.035, pan=0.45)
-add(C + 0.55, blip(1568, 0.1), 0.1, pan=-0.3); add(C + 0.65, blip(1568, 0.1), 0.1, pan=0.0)   # eye locks
-add(C + 2.0, chime((659.3, 987.8, 1318.5)), 0.2)         # "Welcome back, Ghassen."
-
-# D: the keyboard again, a held breath, then ENTER
-add(D - 0.3, whoosh(0.45, 400, 5000, rev=True), 0.3)
-add(D, lp(noise_hit(0.6, 60, 900, 0.2), 900), 0.35)
-add(D + 0.2, riser(ENTER - D - 0.15, 50, 300), 0.25)
+# E: cut on the action to the key, ENTER
+add(E - 0.3, whoosh(0.34, 500, 7000, rev=True), 0.35)
+add(E, lp(noise_hit(0.5, 60, 900, 0.15), 900), 0.3)
 add(ENTER, braam(2.4, 49, 0.9), 0.85)
 add(ENTER, taiko(0.65, 2.2), 1.0)
 add(ENTER, noise_hit(1.4, 40, 3000, 0.4), 0.55)
 add(ENTER + 0.01, clang(392, 1.8), 0.18, pan=0.2)
-for k in range(6):                                        # the report lines
-    add(ENTER + 0.08 + k * 0.13, blip(1046.5 * (1.12 ** k), 0.06), 0.09, pan=-0.3 + k * 0.1)
-add(ENTER + 0.2, sweep(0.9, 300, 2600, 0.3), 0.12)        # the gauge
-add(ENTER + 0.35, riser(LIVE - ENTER + 0.2, 120, 2200), 0.32)
-add(LIVE, chime((523.3, 784.0, 1046.5, 1568.0), 1.4), 0.16)   # LAUNCHING
-add(COMIC_END - 1.25, whoosh(1.4, 200, 8000), 0.6)        # the dive
+# the crane up to the monitor
+add(ENTER + 0.1, whoosh(1.9, 150, 4200), 0.5, pan=-0.2)
+add(ENTER + 0.2, riser(B['id'] - ENTER - 0.2, 45, 220), 0.25)
+for k in range(5):                                        # the analysis layout draws itself
+    add(B['panels'] + 0.05 + k * 0.12, blip(1318.5 * (1.06 ** k), 0.05), 0.06, pan=-0.4 + 0.2 * k)
+
+# I: the identity analysis
+P0, P1 = B['print0'], B['print1']
+add(P0, sweep(P1 - P0, 260, 1250, 0.5), 0.2)              # the scanner reading his face, top to bottom
+scan_t = t_(P1 - P0)
+scan = bp(rng.standard_normal(len(scan_t)), 2500, 7000) * (0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 24 * scan_t)))
+scan *= np.sin(np.pi * scan_t / (P1 - P0)) ** 0.5
+add(P0, scan, 0.035)
+for r in range(6):                                        # each field decoding
+    for k in range(7):
+        add(B['fields'] + r * 0.2 + k * 0.06, blip(2200 + 280 * ((k + r) % 4), 0.022), 0.032, pan=0.45)
+add(B['match0'], sweep(B['match1'] - B['match0'], 300, 2600, 0.3), 0.13)   # the match climbing
+add(P1 + 0.1, blip(1568, 0.1), 0.1, pan=-0.35); add(P1 + 0.18, blip(1568, 0.1), 0.1, pan=-0.25)   # the eyes lock
+add(P1, blip(2093, 0.12), 0.08, pan=-0.4)                                  # READ 100%
+add(B['ok'], taiko(1.1, 1.4), 0.6)                                         # IDENTITY CONFIRMED: the stamp
+add(B['ok'], noise_hit(0.4, 1500, 9000, 0.06), 0.25)
+add(B['ok'] + 0.01, chime((659.3, 987.8, 1318.5)), 0.24)
+add(B['hello'], chime((1318.5, 1975.5), 1.2), 0.08, pan=0.3)              # "Welcome back, Ghassen."
+add(B['launch'], blip(1046.5, 0.1), 0.1)
+add(B['launch'], riser(CUT - B['launch'], 120, 2400), 0.42)                # ACCESS GRANTED, building to the dive
+add(LIVE - 0.3, whoosh(0.35, 300, 6000, rev=True), 0.3)                   # the screen opens onto the corridor
+add(LIVE, noise_hit(1.0, 200, 5000, 0.25), 0.25)
+add(LIVE, chime((523.3, 784.0, 1046.5, 1568.0), 1.4), 0.12)
+add(CUT - 1.35, whoosh(1.4, 200, 8000), 0.8)                             # the dive
+add(CUT, taiko(0.7, 1.8), 0.85)                                            # through the glass
+add(CUT, noise_hit(0.9, 300, 9000, 0.12), 0.4)
 
 # corridor: deep air, a pulse that quickens, then the rise
-add(COMIC_END, drone(FLY + 0.5, 41.2), 0.17)
-beat = 0.6
-tb = COMIC_END + 0.1
-while tb < LAND - 0.4:
-    add(tb, taiko(0.95), 0.28 + 0.27 * (tb - COMIC_END) / FLY, pan=rng.uniform(-0.3, 0.3))
-    beat = max(0.16, beat * 0.88)
+add(CUT, drone(LAND - CUT + 0.8, 41.2), 0.17)
+pre = drone(CUT - LIVE + 0.3, 41.2)
+add(LIVE, pre * np.linspace(0, 1, len(pre)) ** 2, 0.12)
+beat = 0.5
+tb = CUT + 0.25
+while tb < LAND - 0.35:
+    add(tb, taiko(0.95), 0.3 + 0.3 * (tb - CUT) / (LAND - CUT), pan=rng.uniform(-0.3, 0.3))
+    beat = max(0.15, beat * 0.86)
     tb += beat
-add(COMIC_END + 2.0, riser(LAND - COMIC_END - 2.0, 90, 1400), 0.45)
-add(COMIC_END + 2.6, choir(LAND - COMIC_END - 2.6 + 0.3), 0.25)
+add(CUT + 0.6, riser(LAND - CUT - 0.6, 90, 1400), 0.45)
+add(CUT + 1.0, choir(LAND - CUT - 1.0 + 0.3), 0.25)
 add(LAND - 1.1, whoosh(1.2, 200, 8000), 0.5)
 
 # the title lands: braam, metal, choir chord, light shimmer
@@ -317,22 +347,30 @@ add(LAND, choir(4.0, (98.0, 146.8, 196.0, 293.7), 1400), 0.3)
 shimmer = hp(rng.standard_normal(int(1.8 * SR)), 6000) * np.sin(np.pi * np.linspace(0, 1, int(1.8 * SR))) ** 2
 add(LAND + 0.2, shimmer, 0.08)
 
-# the walk: footsteps, the name plate lifts off, letters swing shut and open
-for k, ft in enumerate([0.35, 0.95, 1.55, 2.15]):
-    add(WALK_START + ft, lp(noise_hit(0.2, 80, 1200, 0.04), 1500), 0.25, pan=-0.6 + k * 0.35)
-add(WALK_START + 0.8, whoosh(1.6, 300, 6000), 0.45, pan=-0.5)
-for i in range(9):
-    add(WALK_START + 1.55 + i * 0.09, clang(520 + i * 23, 0.4), 0.06, pan=0.2 + i * 0.05)
+# the exit: the name ignites and burns away left to right, the sparks fly; the job title swings open; he rises
+W = WALK_START
+add(W + 0.05, lp(noise_hit(1.2, 40, 900, 0.35), 700), 0.55)                # ignition
+add(W + 0.05, braam(1.8, 55, 0.5), 0.3)
+for k in range(7):                                                          # the fire travels across the frame
+    seg = 0.3
+    fire = crackle(seg + 0.15, seed=20 + k) * np.sin(np.pi * np.linspace(0, 1, int((seg + 0.15) * SR)))
+    add(W + 0.1 + k * 0.2, fire, 0.2, pan=-0.75 + k * 0.25)
+add(W + 0.1, whoosh(1.5, 400, 7000), 0.32, pan=-0.3)
+tail = crackle(2.2, density=45, seed=40) * np.exp(-t_(2.2) / 0.7)           # sparks settling
+add(W + 1.5, tail, 0.1, pan=0.4)
 for i in range(18):
-    add(WALK_START + 2.5 + i * 0.05, clang(700 + (i % 5) * 40, 0.3), 0.045, pan=-0.4 + i * 0.03)
-add(WALK_START + 3.2, braam(3.5, 65.4, 0.6), 0.5)
-add(WALK_START + 3.2, choir(5.0, (130.8, 196.0, 261.6, 329.6), 1600), 0.22)
-add(WALK_START + 3.2, taiko(0.8, 2.5), 0.6)
+    add(W + 1.25 + i * 0.045, clang(700 + (i % 5) * 40, 0.3), 0.045, pan=-0.5 + i * 0.03)
+add(W + 0.75, riser(1.45, 200, 1800), 0.22, pan=0.4)                        # the hero rising out of the light
+add(W + 2.2, braam(3.5, 65.4, 0.6), 0.5)
+add(W + 2.2, choir(5.0, (130.8, 196.0, 261.6, 329.6), 1600), 0.22)
+add(W + 2.2, taiko(0.8, 2.5), 0.6)
+add(W + 1.4, blip(1975.5, 0.1), 0.05, pan=-0.7)                            # the logo settles in the corner
 
 if TL:
     R0, marks, CARD = TL['reel'], TL['marks'], TL['card']
-    # the gold flash out of the hero: a reversed swell into a bright impact
+    # the light streak out of the hero: a reversed swell and a rising shine into a bright impact
     add(R0 - 0.55, whoosh(0.6, 300, 9000, rev=True), 0.5)
+    add(R0 - 0.34, sweep(0.34, 1800, 7000, 0.4), 0.08)
     add(R0 - 0.02, taiko(0.75, 2.0), 0.95)
     add(R0 - 0.02, noise_hit(1.4, 120, 9000, 0.35), 0.5)
     add(R0, clang(1240, 1.6), 0.16, pan=0.2)

@@ -48,13 +48,13 @@ function brushedTextures() {
   return tex;
 }
 
-// ---------- the picture-wall shader for the letter corridors ----------
-function wallMaterial(atlas, cols, rows, count) {
+// ---------- the letter walls: machined gunmetal panels with light lines ----------
+// Procedural, so they stay sharp however close the camera flies: brushed panels, seams, an emerald light
+// line along the floor and a gold one along the top edge (they stream past and sell the speed), and small
+// status lights in every panel.
+function wallMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uAtlas: { value: atlas },
-      uGrid: { value: new THREE.Vector2(cols, rows) },
-      uCount: { value: count },
       uTime: { value: 0 },
       uRise: { value: 0 },          // 0 = deep in the corridor, 1 = title fully revealed
       uCam: { value: new THREE.Vector3() },
@@ -63,6 +63,7 @@ function wallMaterial(atlas, cols, rows, count) {
       uDepth: { value: DEPTH },
       uSweep: { value: -100 },
       uGlow: { value: new THREE.Vector3() },
+      uBurn: { value: -1e4 },       // the exit: a burning line that eats the plate from left to right (world x)
     },
     vertexShader: /* glsl */`
       varying vec3 vPos; varying vec3 vNormal;
@@ -72,63 +73,59 @@ function wallMaterial(atlas, cols, rows, count) {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uAtlas; uniform vec2 uGrid; uniform float uCount; uniform float uTime;
-      uniform float uRise; uniform vec3 uCam; uniform vec3 uGold; uniform vec3 uEmerald; uniform float uDepth; uniform float uSweep; uniform vec3 uGlow;
+      uniform float uTime; uniform float uRise; uniform vec3 uCam; uniform vec3 uGold; uniform vec3 uEmerald;
+      uniform float uDepth; uniform float uSweep; uniform vec3 uGlow; uniform float uBurn;
       varying vec3 vPos; varying vec3 vNormal;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-      vec3 pic(float idx, vec2 uv, float lod){
-        idx = mod(floor(idx), uCount);
-        vec2 cell = vec2(mod(idx, uGrid.x), floor(idx / uGrid.x));
-        uv = clamp(uv, 0.02, 0.98);
-        vec2 a = (cell + uv) / uGrid;
-        a.y = 1.0 - a.y;
-        return textureLod(uAtlas, a, lod).rgb;
-      }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+      float line(float x, float c, float w){ float d = abs(x - c); float aa = fwidth(x) * 1.2; return 1.0 - smoothstep(w, w + aa, d); }
       void main(){
         vec3 n = normalize(vNormal);
-        vec2 t = normalize(vec2(-n.y, n.x));
-        float u = dot(vPos.xy, t);
-        float tileW = uDepth * 1.62;
-        float cellX = floor(u / tileW);
-        vec2 uv = vec2(fract(u / tileW), 1.0 - vPos.z / uDepth);   // picture tops toward the front face (screen-up in the corridor)
-        float facing = step(0.0, n.x) + 2.0 * step(0.0, n.y);
-        vec2 cellId = vec2(cellX, facing);
-
-        // every picture drifts slowly, and changes on its own rhythm:
-        // the old one goes soft and turns into coloured light, the new one shows through, then sharpens.
-        float period = 4.2;
-        float ph = hash(cellId) * period;
-        float cyc = floor((uTime + ph) / period);
-        float k = fract((uTime + ph) / period) * period;      // seconds into this cycle
-        float tr = smoothstep(period - 1.5, period, k);       // 1.5 s transition at the end of a cycle
-        vec2 drift = vec2(sin(uTime * 0.21 + ph) , cos(uTime * 0.17 + ph)) * 0.025;
-        vec2 puv = (uv - 0.5) * 0.92 + 0.5 + drift;
-        // neighbours never repeat: odd steps alternate faces and project cards along a wall and across the corridor
-        float a = cellX * 5.0 + facing * 3.0 + cyc * 7.0;
-        float b = a + 7.0;
-        float blurA = smoothstep(0.0, 0.55, tr) * 7.0;
-        float blurB = (1.0 - smoothstep(0.45, 1.0, tr)) * 7.0;
-        vec3 ca = pic(a, puv, blurA);
-        vec3 cb = pic(b, puv, blurB);
-        vec3 picture = mix(ca, cb, smoothstep(0.35, 0.75, tr));
-        picture += vec3(1.0, 0.75, 0.4) * sin(tr * 3.14159) * 0.35; // the coloured-light moment
-
-        // thin iron frame between the pictures
-        float edge = min(min(uv.x, 1.0 - uv.x) * tileW, min(uv.y, 1.0 - uv.y) * uDepth);
-        float frame = 1.0 - smoothstep(0.05, 0.12, edge);
-
-        // light: the side walls sit in shadow until we rise; only the far wall glows gold
+        vec2 tg = normalize(vec2(-n.y, n.x));
+        float u = dot(vPos.xy, tg);                       // along the wall, world units
+        float h = clamp(vPos.z / uDepth, 0.0, 1.0);       // 0 floor .. 1 top edge
+        float pw = uDepth * 0.95;                          // panel width
+        float cell = floor(u / pw), fu = fract(u / pw);
+        // brushed gunmetal, each panel a slightly different tone
+        float brush = vnoise(vec2(u * 3.0, h * 260.0)) * 0.55 + vnoise(vec2(u * 0.7, h * 40.0)) * 0.45;
+        vec3 base = vec3(0.085, 0.092, 0.098) * (0.8 + 0.4 * brush) * (0.9 + 0.2 * hash(vec2(cell, 3.0)));
+        // seams: a dark groove with a lit lip
+        float fuw = fu * pw;
+        float seamV = line(fuw, 0.0, 0.035) + line(fuw, pw, 0.035);
+        float lipV = line(fuw, 0.07, 0.012);
+        float seamH = line(h, 0.56, 0.006);
+        vec3 col = base;
+        col = mix(col, vec3(0.01), max(seamV, seamH));
+        col += vec3(0.08) * lipV;
+        // light, from the scene's state: dim in the corridor, full once we rise
         vec3 toCam = uCam - vPos; float dist = length(toCam);
+        float fres = pow(1.0 - abs(dot(normalize(toCam), n)), 2.0);
+        float lit = mix(0.55, 1.15, uRise) + 0.5 * fres;
+        col *= lit;
+        col += uGold * 0.05 * fres * (0.3 + 0.7 * uRise);
+        // the light lines (emissive): emerald along the floor, gold along the top
+        float em = line(h, 0.075, 0.006);
+        float gd = line(h, 0.935, 0.004);
+        float emGlow = exp(-abs(h - 0.075) * 40.0) * 0.25;
+        col += uEmerald * (em * 2.6 + emGlow);
+        col += uGold * (gd * 2.0 + exp(-abs(h - 0.935) * 60.0) * 0.12);
+        // status lights in each panel: a short row, a few on, slowly changing
+        float row = line(h, 0.3, 0.012);
+        float slot = floor(fuw / 0.16); float inSlot = step(0.35, fuw) * step(fuw, 0.35 + 0.16 * 6.0);
+        float on = step(0.55, hash(vec2(cell * 7.0 + slot, floor(uTime * 1.3 + hash(vec2(cell, slot)) * 4.0))));
+        float pip = row * inSlot * (1.0 - line(fract(fuw / 0.16) * 0.16, 0.0, 0.025));
+        col += mix(vec3(0.02), uEmerald * 1.6, on) * pip;
+        // the far end of the stem glows gold, dimming as we approach and rise
         float endWall = 1.0 - smoothstep(0.6, 3.2, length(vPos.xy - uGlow.xy));
         float far = endWall * smoothstep(2.5, 9.0, dist) * (1.0 - smoothstep(0.0, 0.5, uRise));
-        float lit = mix(0.38, 1.0, uRise) + 0.25 * pow(1.0 - abs(dot(normalize(toCam), n)), 2.0);
-        lit *= mix(0.55, 1.0, uv.y);  // a little darker near the floor
-        vec3 col = picture * lit;
-        col = mix(col, vec3(0.06, 0.07, 0.07), frame);
-        col = mix(col, uGold * 1.5, far);                      // the bright far wall, dimming as we approach
+        col = mix(col, uGold * 1.5, far);
         float sweep = exp(-pow((vPos.x - uSweep) * 0.18, 2.0)) * uRise;
-        col += uGold * sweep * 0.18;
-        col += uEmerald * 0.05 * (1.0 - uv.y) * uRise;         // floor bounce
+        col += uGold * sweep * 0.16;
+        // the burn on exit: same edge as the metal (see burnChunk)
+        float be = vPos.x - uBurn + (vnoise(vPos.xy * 0.55) - 0.5) * 3.0 + (vnoise(vPos.xy * 2.3) - 0.5) * 0.8;
+        if (be < 0.0) discard;
+        col += vec3(1.0, 0.72, 0.36) * 3.2 * (1.0 - smoothstep(0.0, 0.55, be)) + vec3(1.0, 0.42, 0.08) * 2.6 * (1.0 - smoothstep(0.0, 0.16, be));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -175,23 +172,7 @@ function floorShader() {
   };
 }
 
-function placeholderAtlas(labels) {
-  const cols = 4, rows = Math.ceil(labels.length / cols), cw = 512, ch = 316;
-  const c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;
-  const g = c.getContext('2d');
-  labels.forEach((l, i) => {
-    const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
-    const hue = [150, 40, 160, 20, 140, 45][i % 6];
-    const grd = g.createLinearGradient(x, y, x + cw, y + ch);
-    grd.addColorStop(0, `hsl(${hue} 60% 22%)`); grd.addColorStop(1, `hsl(${hue + 20} 70% 8%)`);
-    g.fillStyle = grd; g.fillRect(x, y, cw, ch);
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 44px Anton, Impact, sans-serif';
-    g.fillText(l, x + 28, y + ch - 40);
-  });
-  return { canvas: c, cols, rows };
-}
-
-export async function buildTitle({ renderer, atlasImage, atlasGrid, atlasCount, jobLines = ['FULL-STACK', 'AI ENGINEER'] }) {
+export async function buildTitle({ renderer, jobLines = ['FULL-STACK', 'AI ENGINEER'] }) {
   const scene = new THREE.Scene();
   scene.background = PALETTE.void.clone();
 
@@ -238,17 +219,28 @@ export async function buildTitle({ renderer, atlasImage, atlasGrid, atlasCount, 
     anisotropy: 0.85, anisotropyRotation: 0, clearcoat: 0.25, clearcoatRoughness: 0.4,
   });
 
-  // picture atlas
-  let atlasTex, grid;
-  if (atlasImage) {
-    atlasTex = new THREE.Texture(atlasImage); grid = atlasGrid;
-  } else {
-    const ph = placeholderAtlas(['CREDISHIELD AI', 'NOVA', 'SENTINELLE', 'JARVIS', 'SMARTSPACE', 'SILENTLINK', 'PFE DIGEST', 'SWEVEN', 'MEDIAI', 'CAMPUSLINK', 'N8N FLOWS', 'BLENDER ERP']);
-    atlasTex = new THREE.CanvasTexture(ph.canvas); grid = { cols: ph.cols, rows: ph.rows, count: 12 };
-  }
-  atlasTex.colorSpace = THREE.SRGBColorSpace;
-  atlasTex.generateMipmaps = true; atlasTex.minFilter = THREE.LinearMipmapLinearFilter; atlasTex.needsUpdate = true;
-  const walls = wallMaterial(atlasTex, grid.cols, grid.rows, atlasCount || grid.count);
+  const walls = wallMaterial();
+  // the exit burn, shared by the iron and the letter walls: everything left of the (noisy) front is gone,
+  // and the front itself glows white-gold to orange
+  const burnU = walls.uniforms.uBurn;
+  metal.onBeforeCompile = sh => {
+    sh.uniforms.uBurn = burnU;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldB;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldB = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWorldB; uniform float uBurn;
+        float bHash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+        float bNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(bHash(i), bHash(i+vec2(1,0)), f.x), mix(bHash(i+vec2(0,1)), bHash(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float be = vWorldB.x - uBurn + (bNoise(vWorldB.xy * 0.55) - 0.5) * 3.0 + (bNoise(vWorldB.xy * 2.3) - 0.5) * 0.8;
+        if (be < 0.0) discard;
+        totalEmissiveRadiance += vec3(1.0, 0.72, 0.36) * 3.2 * (1.0 - smoothstep(0.0, 0.55, be)) + vec3(1.0, 0.42, 0.08) * 2.6 * (1.0 - smoothstep(0.0, 0.16, be));
+        diffuseColor.rgb *= smoothstep(0.0, 1.6, be);                // charred just behind the front`);
+  };
+  metal.customProgramCacheKey = () => 'iron-burn';
 
   const plateMesh = new THREE.Mesh(plateGeo, [metal, walls]);
   const nameGroup = new THREE.Group();
@@ -349,6 +341,11 @@ export async function buildTitle({ renderer, atlasImage, atlasGrid, atlasCount, 
     const p = Math.max(0, pRaw);
     const pos = posCurve.getPointAt(p);
     const look = lookCurve.getPointAt(p);
+    const after = Math.max(0, t - T_FLY);
+    if (after > 0) {
+      const k = after * after / (after + 1.2);                     // eases in from rest, then a constant slow push
+      pos.z -= 0.75 * k; look.z -= 0.75 * k; pos.x += 0.16 * k; look.x += 0.16 * k;
+    }
     if (pRaw < 0) { pos.y += pRaw * L; look.y += pRaw * L; }
     const r = smooth(0.38, 0.92, p);
     // up follows the view direction: +Z while we look down the corridor, +Y once we face the plate
@@ -361,7 +358,7 @@ export async function buildTitle({ renderer, atlasImage, atlasGrid, atlasCount, 
     const fov = THREE.MathUtils.lerp(66, 50, r);
     if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
-    state.rise = smooth(0.42, 0.95, p);
+    state.rise = smooth(uCorr * 0.92, 0.9, p);
     state.bg = smooth(T_FLY - 0.9, T_FLY + 0.9, t);
     walls.uniforms.uTime.value = t + 20;
     walls.uniforms.uRise.value = state.rise;
@@ -378,14 +375,14 @@ export async function buildTitle({ renderer, atlasImage, atlasGrid, atlasCount, 
     floor.material.uniforms.uSweep.value = sx;
     floor.material.uniforms.uBg.value = state.bg;
     floor.material.uniforms.uTime.value = t;
-    key.intensity = 1.1 * state.rise;
+    key.intensity = 0.25 + 0.9 * state.rise;
     rim.intensity = 260 * state.bg;
-    scene.environmentIntensity = 0.12 + 0.55 * state.rise;
+    scene.environmentIntensity = 0.24 + 0.45 * state.rise;
     scene.background.copy(PALETTE.void).lerp(PALETTE.emerald, state.bg * 0.25);
   }
 
   return {
-    scene, update, nameGroup, DEPTH, jobLines, wordGroup, wordLetters, metal, font, capH, total,
+    scene, update, nameGroup, DEPTH, setBurn: x => { burnU.value = x; }, lights: { sweep: sweepLight }, jobLines, wordGroup, wordLetters, metal, font, capH, total,
     layout: { px0, px1, py0, py1, nameW, wordW, gap, pad, cursorEnd: cursor },
     durations: { fly: T_FLY, hold: T_HOLD },
     dispose() { pmrem.dispose(); },

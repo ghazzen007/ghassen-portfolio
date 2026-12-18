@@ -33,15 +33,15 @@ const stillFrag = /* glsl */`
     // soft rim: how much of the light side is empty, sampled at two distances
     float rimG = a * (1.0 - 0.5 * (texture2D(map, uv + vec2(0.003, 0.0015)).a + texture2D(map, uv + vec2(0.0065, 0.003)).a));
     float rimE = a * (1.0 - 0.5 * (texture2D(map, uv + vec2(-0.003, 0.001)).a + texture2D(map, uv + vec2(-0.0065, 0.002)).a));
-    float h = uv.y + (noise(uv * vec2(16.0, 34.0) + time * 0.5) - 0.5) * 0.08;
-    float front = reveal * 1.2 - 0.08;
-    float vis = smoothstep(front + 0.012, front - 0.012, h);
-    float edge = smoothstep(0.035, 0.0, abs(h - front)) * (1.0 - smoothstep(0.95, 1.0, reveal));
-    float A = a * opacity * max(vis, edge);
+    float h = uv.y + (noise(uv * vec2(4.0, 7.0) + time * 0.3) - 0.5) * 0.04;
+    float front = reveal * 1.55 - 0.3;
+    float vis = smoothstep(front + 0.22, front - 0.04, h);
+    float edge = exp(-pow((h - front - 0.06) / 0.09, 2.0)) * (1.0 - smoothstep(0.8, 1.0, reveal)) * vis;
+    float A = a * opacity * vis;
     if (shadow > 0.5) { gl_FragColor = vec4(tint * a * opacity * vis, a * opacity * vis); return; }
     vec3 col = pow(t.rgb, vec3(0.92)) * 1.1;
     col += gold * rimG * 0.9 + emerald * rimE * 0.45;
-    col = mix(col, gold * 2.5, edge);
+    col += gold * 0.45 * edge + gold * rimG * 0.8 * (1.0 - smoothstep(0.6, 1.0, reveal));
     gl_FragColor = vec4(col * A, A);
     #include <colorspace_fragment>
   }`;
@@ -65,7 +65,53 @@ function placeholderFigure() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export async function buildWalk({ base, title, capture }) {
+// sparks off the burning title: each one is born where the burn front passes and drifts up and towards us
+const emberVert = /* glsl */`
+  attribute vec4 seed; attribute float born;
+  uniform float uT; uniform float uScale;
+  varying float vLife; varying float vHeat;
+  void main(){
+    float age = uT - born; float life = 0.9 + seed.w * 1.1;
+    vLife = age / life; vHeat = seed.z;
+    vec3 p = position;
+    p.x += (seed.x - 0.5) * 3.0 * age + 0.5 * sin(age * 3.0 + seed.y * 6.28);
+    p.y += (3.0 + seed.y * 7.0) * (1.0 - exp(-age * 1.4)) / 1.4;
+    p.z += (2.0 + seed.z * 6.0) * (1.0 - exp(-age * 1.8)) / 1.8;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float alive = step(0.0, age) * step(vLife, 1.0);
+    gl_PointSize = alive * (0.18 + 0.42 * seed.x * seed.y) * uScale / -mv.z;
+  }`;
+const emberFrag = /* glsl */`
+  varying float vLife; varying float vHeat;
+  void main(){
+    float d = length(gl_PointCoord - 0.5);
+    float a = smoothstep(0.5, 0.0, d);
+    vec3 hot = vec3(1.0, 0.92, 0.7), warm = vec3(1.0, 0.55, 0.15), cool = vec3(0.6, 0.12, 0.02);
+    vec3 c = mix(hot, warm, smoothstep(0.0, 0.35, vLife)); c = mix(c, cool, smoothstep(0.45, 1.0, vLife));
+    float f = smoothstep(0.0, 0.06, vLife) * (1.0 - smoothstep(0.6, 1.0, vLife));
+    gl_FragColor = vec4(c * a * f * (1.4 + vHeat), 1.0);
+  }`;
+// dust in the light, slowly drifting: depth and life in the hero shot
+const dustVert = /* glsl */`
+  attribute vec4 seed;
+  uniform float uT; uniform float uScale; uniform float uOn;
+  varying float vA;
+  void main(){
+    vec3 p = position;
+    p.x += sin(uT * (0.15 + seed.x * 0.2) + seed.y * 6.28) * 1.2 + uT * 0.25;
+    p.y += sin(uT * (0.11 + seed.y * 0.17) + seed.z * 6.28) * 0.9 + uT * (0.08 + 0.12 * seed.w);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    vA = uOn * (0.35 + 0.65 * (0.5 + 0.5 * sin(uT * (0.6 + seed.w) + seed.x * 6.28)));
+    gl_PointSize = (0.05 + 0.13 * seed.z) * uScale / -mv.z;
+  }`;
+const dustFrag = /* glsl */`
+  varying float vA;
+  void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.05, d);
+    gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a * vA * 0.55, 1.0); }`;
+
+export async function buildWalk({ base, title, capture, renderer }) {
   const { scene, font, capH, layout } = title;
   let tex, video = null, path = null, aspect = 0.5, still = false;
   const stillTex = await new Promise(res => new THREE.TextureLoader().load(`${base}img/hero-cut.webp`, res, undefined, () => res(null)));
@@ -104,7 +150,7 @@ export async function buildWalk({ base, title, capture }) {
   const size = 10 * 0.8, depth = 1.3, track = 10 * 0.8 * 0.045;   // shallow letters + a little tracking keep it crisp
   // the job title reads first: brighter, whiter metal than the name plate
   const jobMetal = title.metal.clone();
-  jobMetal.color.set('#f1f3f3'); jobMetal.roughness = 0.24; jobMetal.emissive = new THREE.Color('#ffffff'); jobMetal.emissiveIntensity = 0.1;
+  jobMetal.color.set('#eef1f1'); jobMetal.roughness = 0.3; jobMetal.emissive = new THREE.Color('#ffffff'); jobMetal.emissiveIntensity = 0.08;
   const titleGroup = new THREE.Group();
   const titleLetters = [];
   const lineGap = size * 1.32;
@@ -132,6 +178,43 @@ export async function buildWalk({ base, title, capture }) {
   scene.add(titleGroup);
   // place the title block in the left half, vertically centred on the old name plate
   titleGroup.position.set(layout.px0 + 0.5, capH * 0.18, 0);
+
+  // ---------- the exit burn: the front's path, the sparks it throws, the dust that stays ----------
+  const xA = layout.px0 - 3.5, xB = layout.cursorEnd + 3.5;
+  const B0 = 0.1, B1 = 1.5;                                   // seconds into the walk
+  const burnX = t => { const k = Math.min(1, Math.max(0, (t - B0) / (B1 - B0))); return xA + (xB - xA) * (k * k * (3 - 2 * k) * 0.6 + k * 0.4); };
+  const burnT = x => { let lo = B0, hi = B1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (burnX(m) < x) lo = m; else hi = m; } return lo; };
+  let rs = 11; const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+  const NE = 1400;
+  const ePos = new Float32Array(NE * 3), eSeed = new Float32Array(NE * 4), eBorn = new Float32Array(NE);
+  const spanName = layout.px1 - layout.px0, spanWord = layout.cursorEnd - (layout.px1 + layout.gap);
+  for (let i = 0; i < NE; i++) {
+    const onName = rnd() < spanName / (spanName + spanWord);
+    const x = onName ? layout.px0 + rnd() * spanName : layout.px1 + layout.gap + rnd() * spanWord;
+    ePos[i * 3] = x; ePos[i * 3 + 1] = (rnd() - 0.5) * (layout.py1 - layout.py0); ePos[i * 3 + 2] = title.DEPTH * (0.3 + 0.8 * rnd());
+    eSeed.set([rnd(), rnd(), rnd(), rnd()], i * 4);
+    eBorn[i] = burnT(x) + (rnd() - 0.3) * 0.12;
+  }
+  const eGeo = new THREE.BufferGeometry();
+  eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+  eGeo.setAttribute('seed', new THREE.BufferAttribute(eSeed, 4));
+  eGeo.setAttribute('born', new THREE.BufferAttribute(eBorn, 1));
+  const eMat = new THREE.ShaderMaterial({ uniforms: { uT: { value: -10 }, uScale: { value: 800 } }, vertexShader: emberVert, fragmentShader: emberFrag,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const embers = new THREE.Points(eGeo, eMat); embers.frustumCulled = false; embers.renderOrder = 12; scene.add(embers);
+  const ND = 320;
+  const dPos = new Float32Array(ND * 3), dSeed = new Float32Array(ND * 4);
+  for (let i = 0; i < ND; i++) {
+    dPos.set([(rnd() - 0.5) * title.total * 1.3, (rnd() - 0.5) * capH * 4.5, title.DEPTH + 3 + rnd() * 40], i * 3);
+    dSeed.set([rnd(), rnd(), rnd(), rnd()], i * 4);
+  }
+  const dGeo = new THREE.BufferGeometry();
+  dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+  dGeo.setAttribute('seed', new THREE.BufferAttribute(dSeed, 4));
+  const dMat = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uScale: { value: 800 }, uOn: { value: 0 } }, vertexShader: dustVert, fragmentShader: dustFrag,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const dust = new THREE.Points(dGeo, dMat); dust.frustumCulled = false; dust.renderOrder = 8; scene.add(dust);
+  const dbSize = new THREE.Vector2();
 
   // where things are on screen (for DOM text), filled in update()
   const screen = { titleBottomLeft: new THREE.Vector2(), titleTopLeft: new THREE.Vector2() };
@@ -164,33 +247,30 @@ export async function buildWalk({ base, title, capture }) {
     person.position.set(worldX, bottomY + (personH * scale) / 2, zP);
     shadow.scale.copy(person.scale);
     shadow.position.set(worldX + 1.6, person.position.y + 0.4, 0.05);
-    for (const m of mats) { m.uniforms.time.value = t; m.uniforms.reveal.value = still ? THREE.MathUtils.smoothstep(t, 0.05, 1.6) : 1; }
+    for (const m of mats) { m.uniforms.time.value = t; m.uniforms.reveal.value = still ? THREE.MathUtils.smoothstep(t, 0.75, 2.2) : 1; }
     mats[0].uniforms.opacity.value = t > 0 ? 1 : 0;
-    mats[1].uniforms.opacity.value = t > 0 ? 0.45 : 0;
+    mats[1].uniforms.opacity.value = 0;                     // no cast shadow: the plate he stood against has burned away
+    shadow.visible = false;
     if (video && playing && video.paused && t > 0 && t < dur) video.play().catch(() => {});
 
-    // as he passes the plate: the name plate lifts off and flies to the logo corner
-    const lift = THREE.MathUtils.smoothstep(t, 0.9, 2.3);
-    const corner = new THREE.Vector3(-0.83, 0.84, 0.5).unproject(camera);
-    const plateCenter = new THREE.Vector3((layout.px0 + layout.px1) / 2, 0, title.DEPTH / 2);
-    const target = corner.clone().sub(camera.position).normalize().multiplyScalar(18).add(camera.position);
-    const pos = plateCenter.clone().lerp(target, lift);
-    pos.z += Math.sin(lift * Math.PI) * 6;
-    const sc = THREE.MathUtils.lerp(1, 0.14, lift);
-    title.nameGroup.scale.setScalar(sc);
-    // keep it scaling around its own centre
-    title.nameGroup.position.copy(pos).sub(plateCenter.clone().multiplyScalar(sc));
-    title.nameGroup.visible = lift < 0.999;
-    const logoOn = lift > 0.97;
+    // the exit: GHASSEN and PORTFOLIO burn away left to right, throwing sparks; the logo takes over in the corner
+    title.setBurn(t < 0 ? -1e4 : burnX(t));
+    const gone = t > B1 + 0.1;
+    title.nameGroup.visible = !gone; title.wordLetters.forEach(p => { p.visible = !gone; });
+    renderer.getDrawingBufferSize(dbSize);
+    const ppu = dbSize.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    eMat.uniforms.uT.value = t; eMat.uniforms.uScale.value = ppu;
+    embers.visible = t > 0 && t < B1 + 2.2;
+    dMat.uniforms.uT.value = t + 8; dMat.uniforms.uScale.value = ppu; dMat.uniforms.uOn.value = THREE.MathUtils.smoothstep(t, 0.4, 2.0);
+    dust.visible = t > 0.3;
+    const logo = THREE.MathUtils.smoothstep(t, 1.35, 1.9);
+    // calm the travelling key light once the job title is up, so the iron never blows out
+    if (title.lights) title.lights.sweep.intensity *= 1 - 0.55 * THREE.MathUtils.smoothstep(t, 1.0, 2.4);
+    const logoOn = logo > 0.5;
 
-    // PORTFOLIO letters swing shut one by one, then the job title swings open
-    title.wordLetters.forEach((p, i) => {
-      const s = THREE.MathUtils.smoothstep(t, 1.4 + i * 0.09, 2.0 + i * 0.09);
-      p.rotation.y = s * Math.PI / 2;
-      p.visible = s < 0.999;
-    });
+    // the job title swings open, letter by letter, where the name was
     titleLetters.forEach((p, i) => {
-      const s = THREE.MathUtils.smoothstep(t, 2.4 + i * 0.05, 3.1 + i * 0.05);
+      const s = THREE.MathUtils.smoothstep(t, 1.25 + i * 0.045, 1.95 + i * 0.045);
       const over = Math.sin(s * Math.PI) * 0.18;
       p.rotation.y = (1 - s) * -Math.PI / 2 - over * (1 - s);
       p.visible = s > 0.001;
@@ -200,8 +280,8 @@ export async function buildWalk({ base, title, capture }) {
     screen.titleBottomLeft.set((v.x + 1) / 2, (1 - v.y) / 2);
     v.set(titleGroup.position.x, titleGroup.position.y + size, 0).project(camera);
     screen.titleTopLeft.set((v.x + 1) / 2, (1 - v.y) / 2);
-    const textOn = THREE.MathUtils.smoothstep(t, 3.6, 4.6);
-    return { logoOn, textOn, screen };
+    const textOn = THREE.MathUtils.smoothstep(t, 2.6, 3.4);
+    return { logoOn, logo, textOn, screen };
   }
 
   function reset() { if (video) { video.pause(); video.currentTime = 0; } }
