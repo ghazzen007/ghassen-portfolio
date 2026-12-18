@@ -30,7 +30,7 @@ export function renderSections() {
       <div class="projects">
         ${projects.map(p => `
         <article class="proj${p.feature ? ' feature' : ''}">
-          <div class="shot" style="--img:url('${BASE}img/${esc(p.img)}')"><img class="ico" src="${BASE}img/${esc(p.img.replace('proj-', 'icon-').replace('.jpg', '.webp'))}" alt="" loading="lazy" decoding="async"><span>${esc(p.reelName || p.name)}</span></div>
+          <div class="shot" style="--img:url('${new URL(`${BASE}img/${p.img}`, document.baseURI).href}')"><img class="ico" src="${BASE}img/${esc(p.img.replace('proj-', 'icon-').replace('.jpg', '.webp'))}" alt="" loading="lazy" decoding="async"><span>${esc(p.reelName || p.name)}</span></div>
           <div class="body">
             <p class="meta">${esc(p.tag)} · ${esc(p.year)}</p>
             <h3>${esc(p.name)}</h3>
