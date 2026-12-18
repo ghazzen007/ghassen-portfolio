@@ -115,12 +115,12 @@ function detectScreen(img) {
 
 export const PANELS = [
   // every drawing is a crop of the real photo (scripts/make-panels.py); from = [focus x, focus y (up), zoom]
-  { file: 'p1-face.jpg', label: 'FACE', hue: 150, from: [0.58, 0.56, 1.7], sfx: null },
-  { file: 'p2-chain.jpg', label: 'CHAIN', hue: 45, from: [0.5, 0.36, 1.9], sfx: { text: 'CLINK!', x: 0.76, y: 0.24, r: 7 } },
-  { file: 'p3-watch.jpg', label: 'WATCH', hue: 140, from: [0.78, 0.42, 2.0], sfx: { text: 'TICK.', x: 0.26, y: 0.3, r: -8 } },
-  { file: 'p4-torso.jpg', label: 'TORSO', hue: 150, from: [0.6, 0.74, 1.8], sfx: { text: 'FWOOSH!', x: 0.24, y: 0.72, r: -6 } },
-  { file: 'p5-step.jpg', label: 'STEP', hue: 150, from: [0.44, 0.24, 1.9], sfx: { text: 'STEP.', x: 0.76, y: 0.28, r: 7 } },
-  { file: 'p6-stand.jpg', label: 'STAND', hue: 150, from: [0.5, 0.62, 1.6], sfx: { text: 'DEPLOY!', x: 0.74, y: 0.72, r: 6 } },
+  { file: 'p1-face.jpg', label: 'FACE', hue: 150, from: [0.58, 0.56, 1.5], sfx: null },
+  { file: 'p2-chain.jpg', label: 'CHAIN', hue: 45, from: [0.5, 0.36, 1.6], sfx: { text: 'CLINK!', x: 0.76, y: 0.24, r: 7 } },
+  { file: 'p3-watch.jpg', label: 'WATCH', hue: 140, from: [0.76, 0.42, 1.65], sfx: { text: 'TICK.', x: 0.26, y: 0.3, r: -8 } },
+  { file: 'p4-torso.jpg', label: 'TORSO', hue: 150, from: [0.6, 0.72, 1.55], sfx: { text: 'FWOOSH!', x: 0.24, y: 0.72, r: -6 } },
+  { file: 'p5-step.jpg', label: 'STEP', hue: 150, from: [0.45, 0.26, 1.6], sfx: { text: 'STEP.', x: 0.76, y: 0.28, r: 7 } },
+  { file: 'p6-stand.jpg', label: 'STAND', hue: 150, from: [0.5, 0.6, 1.45], sfx: { text: 'DEPLOY!', x: 0.74, y: 0.72, r: 6 } },
   { file: 'p7-monitor.jpg', label: 'MONITOR', hue: 150, from: [0.5, 0.45, 1.0], monitor: true },
 ];
 

@@ -10,7 +10,7 @@ import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/800.css';
 import './style.css';
-import { profile } from './content.js';
+import { profile, projects } from './content.js';
 import { renderSections } from './sections.js';
 import { buildTitle } from './intro/title.js';
 import { buildComic } from './intro/comic.js';
@@ -19,6 +19,7 @@ import { buildWalk } from './intro/walk.js';
 const BASE = import.meta.env.BASE_URL;
 const q = new URLSearchParams(location.search);
 const CAPTURE = q.has('capture');            // deterministic frame-by-frame rendering for the trailer
+const FPS = +q.get('fps') || 30;              // capture frame rate (sets the motion-blur length)
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches && !CAPTURE;
 const $ = s => document.querySelector(s);
 
@@ -48,11 +49,23 @@ const FilmShader = {
     }`,
 };
 
+// horizontal motion blur for the reel's whip-pans: `amount` is the blur length in frame widths
+const PanBlurShader = {
+  uniforms: { tDiffuse: { value: null }, amount: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+    void main(){ vec4 c = vec4(0.0);
+      for (int i = 0; i < 16; i++) { c += texture2D(tDiffuse, vUv + vec2(amount * (float(i) / 15.0 - 0.5), 0.0)); }
+      gl_FragColor = c / 16.0; }`,
+};
+
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(new THREE.Scene(), camera);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.82);
 const film = new ShaderPass(FilmShader);
-composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(film);
+if (CAPTURE) { film.uniforms.grain.value = 0.032; film.uniforms.ca.value = 0.0008; }   // the recording stays crisp through LinkedIn's re-encode
+const panBlur = new ShaderPass(PanBlurShader); panBlur.enabled = false;
+composer.addPass(renderPass); composer.addPass(panBlur); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(film);
 const screenRT = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
 
 let W = 1, H = 1;
@@ -82,6 +95,10 @@ progress(0.45);
 const comic = await buildComic({ base: BASE });
 progress(0.75);
 const walk = await buildWalk({ base: BASE, title, capture: CAPTURE });
+progress(0.9);
+// the projects reel exists only in the trailer recording
+const reelMod = CAPTURE ? await import('./projects3d/reel.js') : null;
+const reel = reelMod ? await reelMod.buildReel({ renderer, font: title.font }) : null;
 progress(0.95);
 
 const T = {
@@ -91,6 +108,11 @@ const T = {
 };
 T.walkEnd = T.walkStart + walk.duration;
 T.end = T.walkStart + Math.max(walk.duration, 5.2);
+if (reel) {
+  T.reel = T.end + 0.5;                        // gold flash from the hero into the projects
+  T.marks = [-1, 0, 1, 2, 3, 4, 5].map(k => +(T.reel + reelMod.reelMark(k)).toFixed(3));
+  T.card = T.reel + reel.duration - 0.25;
+}
 
 // pre-render every part once so nothing compiles in the middle of the film
 renderPass.scene = comic.scene; renderPass.camera = comic.camera; composer.render();
@@ -127,6 +149,8 @@ const audio = $('#score');
 function frame(t) {
   state.t = t;
   film.uniforms.time.value = t;
+  panBlur.enabled = false;
+  if (reel && t >= T.reel) { reelFrame(t - T.reel); composer.render(); return; }
   if (t < T.comicEnd) {
     // comic + monitor. During the monitor shot the screen shows the corridor, already moving.
     const s = comic.update(t, W / H);
@@ -157,6 +181,32 @@ function frame(t) {
     hero.style.setProperty('--y', `${w.screen.titleBottomLeft.y * 100}%`);
   }
   composer.render();
+}
+
+// ---------- the projects reel (trailer only) ----------
+const reelEl = $('#reel');
+const reelCards = reel ? projects.map((p, i) => {
+  const el = document.createElement('div'); el.className = 'card';
+  el.innerHTML = `<div class="rk"><b>${String(i + 1).padStart(2, '0')}</b><i></i><span>${p.tag}</span></div><h3>${p.reelName || p.name}</h3><p>${p.reel}</p>`;
+  reelEl.appendChild(el); return el;
+}) : [];
+const reelIntro = reel ? Object.assign(document.createElement('div'), { className: 'intro', textContent: 'Six things I built' }) : null;
+if (reelIntro) reelEl.appendChild(reelIntro);
+function reelFrame(rt) {
+  const r = reel.update(rt, W / H);
+  renderPass.scene = reel.scene; renderPass.camera = reel.camera;
+  bloom.strength = 0.28; bloom.threshold = 0.9;
+  const blur = Math.abs(r.speed) / FPS * 0.5;           // a 180-degree shutter
+  panBlur.enabled = blur > 0.0004; panBlur.uniforms.amount.value = blur;
+  bars.style.visibility = 'hidden';
+  logo.classList.remove('on'); hero.style.opacity = 0;
+  r.labels.forEach(l => {
+    const el = reelCards[l.i];
+    el.style.opacity = l.o.toFixed(3);
+    el.style.transform = `translate(${(l.x + 0.172) * W + (1 - l.o) * 24}px, ${l.y * H}px) translateY(-50%)`;
+  });
+  reelIntro.style.opacity = r.intro.o.toFixed(3);
+  reelIntro.style.left = `${r.intro.x * 100}%`; reelIntro.style.top = `${r.intro.y * 100 - 2.5}%`;
 }
 
 let raf = 0, t0 = 0;
@@ -204,11 +254,12 @@ if (CAPTURE) {
   document.body.classList.add('playing', 'capture');
   state.playing = false;
   window.__T = T;
-  const card = $('#endcard');
-  T.card = T.end + 0.6;            // the trailer's closing card, after the hero has held a moment
+  const card = $('#endcard'), flash = $('#flash');
   window.__frame = async t => {
-    await walk.seek(t - T.walkStart);
-    frame(Math.min(t, T.end));
+    await walk.seek(Math.min(t, T.end) - T.walkStart);
+    frame(t < T.reel ? Math.min(t, T.end) : Math.min(t, T.card + 1.2));
+    const f = t < T.reel ? THREE.MathUtils.smoothstep(t, T.reel - 0.16, T.reel) : 1 - THREE.MathUtils.smoothstep(t, T.reel, T.reel + 0.45);
+    flash.style.opacity = f.toFixed(3);
     const c = THREE.MathUtils.smoothstep(t, T.card, T.card + 0.5);
     card.style.opacity = c;
     card.querySelector('h2').style.transform = `scale(${1.08 - 0.08 * THREE.MathUtils.smoothstep(t, T.card, T.card + 3)})`;

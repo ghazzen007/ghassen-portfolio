@@ -2,9 +2,12 @@
 
 Everything here is generated from oscillators and noise, so the soundtrack is original and free to use.
 Run:  python3 scripts/make-score.py public/audio/score.wav  (then encode to mp3 with ffmpeg)
+Trailer: python3 scripts/make-score.py out.wav '{"reel":25.8,"marks":[...],"card":35.95,"total":40.15}'
+  (capture-trailer.cjs passes the timeline it reads from the page, so the hits land on the frames.)
 The timings below must match src/intro/comic.js (COMIC) and src/intro/title.js (T_FLY, T_HOLD).
 """
 import sys
+import json
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 
@@ -14,10 +17,10 @@ COMIC_END = 6 * PANEL + MONITOR          # 11.9: we are inside the screen
 FLY, HOLD, WALK = 6.2, 1.2, 6.0
 LAND = COMIC_END + FLY                   # 18.1: the title lands
 WALK_START = COMIC_END + FLY + HOLD      # 19.3
-END = WALK_START + WALK + 3.5            # the tail rings out after the hero appears
-EXTRA = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0   # trailer end card length
+END = WALK_START + WALK + 3.5            # the site's intro: the tail rings out after the hero appears
+TL = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None   # the trailer's timeline (projects reel + end card)
 
-N = int((END + EXTRA) * SR)
+N = int((TL['total'] if TL else END) * SR)
 L = np.zeros(N); R = np.zeros(N)
 rng = np.random.default_rng(7)
 
@@ -238,9 +241,46 @@ add(WALK_START + 3.2, braam(3.5, 65.4, 0.6), 0.5)
 add(WALK_START + 3.2, choir(5.0, (130.8, 196.0, 261.6, 329.6), 1600), 0.22)
 add(WALK_START + 3.2, taiko(0.8, 2.5), 0.6)
 
-if EXTRA > 0:  # trailer end card: one last hit
-    add(END - 0.3, braam(EXTRA + 0.3, 41.2, 1.0), 0.9)
-    add(END - 0.3, taiko(0.55, 3.0), 1.0)
+if TL:
+    R0, marks, CARD = TL['reel'], TL['marks'], TL['card']
+    # the gold flash out of the hero: a reversed swell into a bright impact
+    add(R0 - 0.55, whoosh(0.6, 300, 9000, rev=True), 0.5)
+    add(R0 - 0.02, taiko(0.75, 2.0), 0.95)
+    add(R0 - 0.02, noise_hit(1.4, 120, 9000, 0.35), 0.5)
+    add(R0, clang(1240, 1.6), 0.16, pan=0.2)
+    add(R0 + 0.05, hp(rng.standard_normal(int(1.4 * SR)), 5000) * np.exp(-t_(1.4) / 0.4), 0.1)
+    # under the reel: a low pulse and ticks on the beat grid, a pad that climbs
+    beat = marks[1] - marks[0]
+    add(R0, drone(CARD - R0 + 0.8, 36.7), 0.16)
+    tk = marks[0] - beat
+    while tk < CARD - 0.2:
+        for q in range(4):
+            at = tk + q * beat / 4
+            if R0 + 0.1 < at < CARD - 0.2:
+                add(at, tick(), 0.32 if q % 2 == 0 else 0.18, pan=0.35 if q % 2 else -0.35)
+        tk += beat
+    add(marks[0] - 0.2, choir(CARD - marks[0] + 0.6, (146.8, 220.0, 293.7, 349.2), 1500), 0.16)
+    # each item: the whip-pan whoosh, the landing hit, a metal note (the six notes climb), the switch-on
+    notes = [196.0, 220.0, 246.9, 293.7, 329.6, 392.0, 440.0]
+    for k, mk in enumerate(marks):
+        land = mk - 0.2
+        add(mk - 0.74, whoosh(0.6, 250, 8000), 0.62, pan=0.5)
+        add(mk - 0.5, whoosh(0.4, 600, 9000), 0.25, pan=-0.5)
+        add(land, taiko(1.15 if k else 0.8, 1.2), 0.62 if k else 0.85)
+        add(land, noise_hit(0.35, 1500, 9000, 0.05), 0.22)
+        add(land + 0.01, clang(notes[k] * 2, 1.4), 0.18, pan=-0.15 + 0.05 * k)
+        add(land + 0.01, clang(notes[k] * 3, 1.0), 0.07, pan=0.2)
+        on = t_(0.32)
+        chirp = np.sin(2 * np.pi * np.cumsum(900 + 2400 * on / 0.32) / SR) * np.exp(-on / 0.1) * np.minimum(1, on / 0.01)
+        add(mk - 0.08, chirp, 0.05, pan=-0.35)
+    add(marks[0] - 0.2, braam(1.6, 55, 0.6), 0.35)       # the PROJECTS word lands heavier
+    # into the end card
+    add(CARD - 2.4, riser(2.4, 70, 1100), 0.42)
+    add(CARD - 0.6, whoosh(0.65, 200, 8000), 0.5)
+    add(CARD - 0.03, braam(TL['total'] - CARD + 0.2, 41.2, 1.0), 1.0)
+    add(CARD - 0.03, taiko(0.55, 3.0), 1.0)
+    add(CARD - 0.03, choir(TL['total'] - CARD, (98.0, 146.8, 196.0, 293.7), 1300), 0.26)
+    add(CARD, clang(290, 3.0), 0.3, pan=-0.2)
 
 # ---------- mix: room reverb, gentle glue, limiter ----------
 ir_t = t_(2.6)

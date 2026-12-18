@@ -30,7 +30,7 @@ export function renderSections() {
       <div class="projects">
         ${projects.map(p => `
         <article class="proj${p.feature ? ' feature' : ''}">
-          <div class="shot" style="--img:url('${BASE}img/${esc(p.img)}')"><span>${esc(p.name)}</span></div>
+          <div class="shot" style="--img:url('${BASE}img/${esc(p.img)}')"><img class="ico" src="${BASE}img/${esc(p.img.replace('proj-', 'icon-').replace('.jpg', '.webp'))}" alt="" loading="lazy" decoding="async"><span>${esc(p.reelName || p.name)}</span></div>
           <div class="body">
             <p class="meta">${esc(p.tag)} · ${esc(p.year)}</p>
             <h3>${esc(p.name)}</h3>
@@ -101,4 +101,16 @@ export function renderSections() {
   // reveal on scroll
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
   document.querySelectorAll('.band h2, .proj, .timeline li, .sk, .stats li, .edu, .langs li, .list li').forEach(el => { el.classList.add('rv'); io.observe(el); });
+
+  // the 3D icons lean toward the pointer
+  if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('.proj .shot').forEach(shot => {
+      shot.addEventListener('pointermove', e => {
+        const r = shot.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+        shot.style.setProperty('--ry', `${(x * 22).toFixed(1)}deg`); shot.style.setProperty('--rx', `${(-y * 14).toFixed(1)}deg`);
+      });
+      shot.addEventListener('pointerleave', () => { shot.style.removeProperty('--ry'); shot.style.removeProperty('--rx'); });
+    });
+  }
 }

@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#050807;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+// Icon lab. ?t=1.2&act=1 renders the six icons in a 3x2 grid;
+// ?k=jarvis&alpha=1 renders one icon on a transparent background (used for the site covers).
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { buildIcon, iconLights, ICONS } from '/src/projects3d/icons.js';
+const q = new URLSearchParams(location.search);
+const alpha = q.has('alpha');
+if (alpha) { document.documentElement.style.background = 'transparent'; document.body.style.background = 'transparent'; }
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0x050807, alpha ? 0 : 1);
+document.body.appendChild(renderer.domElement);
+const font = await new FontLoader().loadAsync('/fonts/anton.typeface.json');
+const kinds = q.get('k') ? [q.get('k')] : ICONS;
+const cols = kinds.length === 1 ? 1 : 3, rows = Math.ceil(kinds.length / cols);
+const cells = kinds.map(k => {
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+  iconLights(scene);
+  const icon = buildIcon(k, { font }); scene.add(icon.group);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100); cam.position.set(0, 0.15, 6.2); cam.lookAt(0, 0, 0);
+  return { scene, icon, cam };
+});
+window.__render = (t, act) => {
+  const W = innerWidth, H = innerHeight, cw = W / cols, ch = H / rows;
+  renderer.setScissorTest(true);
+  cells.forEach((c, i) => {
+    const x = (i % cols) * cw, y = H - (Math.floor(i / cols) + 1) * ch;
+    renderer.setViewport(x, y, cw, ch); renderer.setScissor(x, y, cw, ch);
+    c.cam.aspect = cw / ch; c.cam.updateProjectionMatrix();
+    c.icon.group.rotation.y = +(q.get('ry') || 0) + Math.sin(t * 0.8) * 0.25;
+    c.icon.animate(t, act);
+    renderer.render(c.scene, c.cam);
+  });
+  return true;
+};
+const t = +(q.get('t') || 1.2), act = q.has('act') ? +q.get('act') : 1;
+if (q.has('live')) { const t0 = performance.now(); (function loop(){ const s=(performance.now()-t0)/1000; window.__render(s, Math.min(1, s/2)); requestAnimationFrame(loop); })(); }
+else window.__render(t, act);
+window.__ready = true;
+</script></body></html>

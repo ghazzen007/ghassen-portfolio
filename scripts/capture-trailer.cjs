@@ -1,5 +1,5 @@
 // Records the intro frame by frame (deterministic, no dropped frames), adds the closing card,
-// synthesises the score with the end-card hit, masters it (two-pass loudnorm to -14 LUFS, true peak <= -1 dBTP)
+// synthesises the score on the page's own timeline (reel hits, end card), masters it (two-pass loudnorm to -14 LUFS, true peak <= -1 dBTP)
 // and muxes everything into one MP4.
 //   npm run dev   (in another terminal)
 //   node scripts/capture-trailer.cjs out.mp4 [fps=30] [w=1920] [h=1080] [scale=2] [workers=2]
@@ -17,7 +17,7 @@ const path = require('path');
   const open = async () => {
     const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +scale });
     p.on('pageerror', e => console.log('pageerror:', e.message));
-    await p.goto(`http://localhost:5173/?capture=1&w=${w}&h=${h}&pr=${scale}`);
+    await p.goto(`http://localhost:5173/?capture=1&w=${w}&h=${h}&pr=${scale}&fps=${fps}`);
     await p.waitForFunction('window.__ready === true', null, { timeout: 180000 });
     await p.evaluate(() => document.fonts.ready);
     return p;
@@ -46,7 +46,9 @@ const path = require('path');
 
   // sound: synthesise, then master in two passes
   const raw = `${base}-score.wav`, master = `${base}-score-master.wav`;
-  spawnSync('python3', [path.resolve(__dirname, 'make-score.py'), raw, String(total - T.end + 1)], { stdio: 'inherit' });
+  const tl = { reel: T.reel, marks: T.marks, card: T.card, total };
+  const sc = spawnSync('python3', [path.resolve(__dirname, 'make-score.py'), raw, JSON.stringify(tl)], { stdio: 'inherit' });
+  if (sc.status !== 0) process.exit(sc.status);
   const p1 = spawnSync('ffmpeg', ['-hide_banner', '-i', raw, '-af', 'loudnorm=I=-14:TP=-2:LRA=11:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
   const m = JSON.parse(p1.stderr.slice(p1.stderr.lastIndexOf('{')));
   const ln = `loudnorm=I=-14:TP=-2:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;

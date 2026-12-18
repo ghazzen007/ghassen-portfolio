@@ -31,33 +31,33 @@ export const projects = [
     name: 'CrediShield AI → NOVA', year: '2026', tag: 'SaaS · Voice AI',
     text: 'A multi-tenant credit-risk analysis SaaS: JWT auth per tenant, financial ratios, approval workflow, audit log, GDPR, FR/EN Excel import and PDF export. An LLM writes the analysis notes, and the app grew into NOVA, a bilingual voice assistant you can talk or type to.',
     stack: ['Next.js', 'React', 'Node.js', 'Express', 'PostgreSQL', 'Drizzle', 'Groq API', 'Vercel', 'Render'],
-    img: 'proj-credishield.jpg', feature: true,
+    img: 'proj-credishield.jpg', feature: true, reel: 'Credit-risk SaaS that answers by voice', reelName: 'CrediShield / NOVA',
   },
   {
     name: 'J.A.R.V.I.S.', year: '2026', tag: 'AI assistant · PWA',
     text: 'A personal assistant installed on the phone: voice in and out, tasks, reminders, Gmail and Calendar, research with sources, study flashcards, and a Client Hunter that finds local businesses without a website and drafts the pitch. Runs on Claude, Gemini or Groq.',
     stack: ['TypeScript', 'Three.js', 'Vite', 'LLMs', 'Web Speech', 'PWA'],
-    img: 'proj-jarvis.jpg', feature: true,
+    img: 'proj-jarvis.jpg', feature: true, reel: 'My AI assistant, living on my phone',
   },
   {
     name: 'SENTINELLE', year: '2026', tag: 'National hackathon · AI & public finance',
     text: 'A five-step pipeline: OCR on balance sheets, anomaly detection, a compliance risk score, an AI-written audit note and a risk-ranked dashboard.',
-    stack: ['Python', 'PyMuPDF', 'Tesseract', 'SQLite', 'Groq API'], img: 'proj-sentinelle.jpg',
+    stack: ['Python', 'PyMuPDF', 'Tesseract', 'SQLite', 'Groq API'], img: 'proj-sentinelle.jpg', reel: 'Finds the anomaly in a balance sheet',
   },
   {
     name: 'SilentLink', year: 'Award', tag: 'Accessibility AI',
     text: 'An AI bridge between deaf and hearing people. Won at the Esprit Project Fair.',
-    stack: ['AI', 'Accessibility'], img: 'proj-silentlink.jpg',
+    stack: ['AI', 'Accessibility'], img: 'proj-silentlink.jpg', reel: 'AI bridge between deaf and hearing people',
   },
   {
     name: 'PFE Digest', year: '2026', tag: 'Automation',
     text: 'Tracks internship offers every day and sends the top 10 to Telegram through GitHub Actions. 145 offers on its first run.',
-    stack: ['GitHub Actions', 'Telegram Bot', 'Python'], img: 'proj-pfedigest.jpg',
+    stack: ['GitHub Actions', 'Telegram Bot', 'Python'], img: 'proj-pfedigest.jpg', reel: 'The top 10 internship offers, every day',
   },
   {
     name: 'SmartSpace', year: '2026', tag: 'REST API · team of 5',
     text: 'A Spring Boot REST API for booking campus rooms and equipment, six entities, tested with Postman.',
-    stack: ['Spring Boot', 'JPA / Hibernate', 'MySQL', 'Postman'], img: 'proj-smartspace.jpg',
+    stack: ['Spring Boot', 'JPA / Hibernate', 'MySQL', 'Postman'], img: 'proj-smartspace.jpg', reel: 'Book a campus room with one request',
   },
 ];
 

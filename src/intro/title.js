@@ -103,8 +103,9 @@ function wallMaterial(atlas, cols, rows, count) {
         float tr = smoothstep(period - 1.5, period, k);       // 1.5 s transition at the end of a cycle
         vec2 drift = vec2(sin(uTime * 0.21 + ph) , cos(uTime * 0.17 + ph)) * 0.025;
         vec2 puv = (uv - 0.5) * 0.92 + 0.5 + drift;
-        float a = hash(cellId + cyc * 1.37) * 97.0;
-        float b = hash(cellId + (cyc + 1.0) * 1.37) * 97.0;
+        // neighbours never repeat: odd steps alternate faces and project cards along a wall and across the corridor
+        float a = cellX * 5.0 + facing * 3.0 + cyc * 7.0;
+        float b = a + 7.0;
         float blurA = smoothstep(0.0, 0.55, tr) * 7.0;
         float blurB = (1.0 - smoothstep(0.45, 1.0, tr)) * 7.0;
         vec3 ca = pic(a, puv, blurA);
