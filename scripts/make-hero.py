@@ -1,6 +1,9 @@
 """The hero photo of the intro (Ghassen at his desk, generated once from his face photo):
    cover-fit to 3840x2160, a rembg matte for the 2.5D parallax, and where his face is (for the HUD reticle).
-   /root/.venv-sr/bin/python scripts/make-hero.py generated.png face_landmarker.task public/img"""
+   /root/.venv-sr/bin/python scripts/make-hero.py generated.png face_landmarker.task public/img
+   The landmarker misses faces in strong profile: then set "face" in hero-desk.json by hand. The monitor
+   screens ("screens": four corners each, TL TR BR BL, normalised, y down) are also set by hand: the intro
+   replaces them with live content (the assistant's terminal, a code editor)."""
 import sys, json, numpy as np
 from PIL import Image, ImageOps
 from rembg import remove, new_session
@@ -28,5 +31,5 @@ try:
         print('no face found: using the default reticle position')
 except Exception as e:
     print('face landmarker unavailable:', e)
-json.dump({'face': face}, open(f'{out_dir}/hero-desk.json', 'w'))
+json.dump({'face': face, 'screens': []}, open(f'{out_dir}/hero-desk.json', 'w'))
 print('hero', im.size, 'face', face)

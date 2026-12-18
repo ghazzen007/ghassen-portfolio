@@ -48,6 +48,15 @@ const photoFrag = /* glsl */`
   uniform float imgAsp; uniform float view; uniform vec3 cam; uniform vec2 par;
   uniform float mode; uniform float scan; uniform float time; uniform float flick; uniform float zoomBlur; uniform float expo;
   uniform vec3 em;
+  uniform mat3 scrH1; uniform mat3 scrH2; uniform sampler2D tScr1; uniform sampler2D tScr2; uniform float hasScr;
+  // a monitor in the photo shows live content: image uv -> screen uv through a homography
+  vec3 screenOver(vec3 c, vec2 iuv, mat3 Hm, sampler2D t){
+    vec3 h = Hm * vec3(iuv, 1.0); vec2 st = h.xy / h.z;
+    if (st.x < 0.0 || st.x > 1.0 || st.y < 0.0 || st.y > 1.0) return c;
+    float e = smoothstep(0.0, 0.006, min(min(st.x, 1.0 - st.x), min(st.y, 1.0 - st.y)));
+    vec3 u = texture2D(t, st).rgb * 1.12 + c * 0.04;       // the panel glows; a trace of the room's reflection stays
+    return mix(c, u, e);
+  }
   vec2 imgUv(vec2 uv){
     vec2 p = uv - 0.5;
     if (view > imgAsp) p.y *= imgAsp / view; else p.x *= view / imgAsp;
@@ -63,6 +72,7 @@ const photoFrag = /* glsl */`
     vec3 c = texture2D(tImg, iuv).rgb;
     float m = hasMatte > 0.5 ? texture2D(tMatte, iuv).r : 1.0;
     if (mode < 0.5) {
+      if (hasScr > 0.5) { c = screenOver(c, iuv, scrH1, tScr1); c = screenOver(c, iuv, scrH2, tScr2); }
       c *= expo * (1.0 + flick * m);
       return c;
     }
@@ -125,6 +135,7 @@ export async function buildBoot({ base, renderer, hud }) {
     tImg: { value: blank }, tMatte: { value: blank }, hasMatte: { value: 0 }, imgAsp: { value: 16 / 9 }, view: { value: 16 / 9 },
     cam: { value: new THREE.Vector3(0.5, 0.5, 1) }, par: { value: new THREE.Vector2() }, mode: { value: 0 }, scan: { value: -1 },
     time: { value: 0 }, flick: { value: 0 }, zoomBlur: { value: 0 }, expo: { value: 1 }, em: { value: new THREE.Color(EM) },
+    scrH1: { value: new THREE.Matrix3() }, scrH2: { value: new THREE.Matrix3() }, tScr1: { value: blank }, tScr2: { value: blank }, hasScr: { value: 0 },
   };
   const photoScene = new THREE.Scene();
   photoScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -136,6 +147,92 @@ export async function buildBoot({ base, renderer, hud }) {
 
   // where his face is in the hero photo (from the face landmarker), for the HUD reticle
   const heroFace = heroInfo && heroInfo.face ? heroInfo.face : { cx: 0.36, cy: 0.36, w: 0.08 };
+
+  // the monitors in the photo: the right one is the assistant's terminal (the same canvas as the desk monitor),
+  // the left one a code editor that scrolls. Corners come from hero-desk.json (TL TR BR BL, normalised, y down).
+  function homography(src, dst) {
+    const A = [], bb = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); bb.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); bb.push(v);
+    }
+    for (let c = 0; c < 8; c++) {                       // Gauss-Jordan with partial pivoting
+      let piv = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      [A[c], A[piv]] = [A[piv], A[c]]; [bb[c], bb[piv]] = [bb[piv], bb[c]];
+      for (let r = 0; r < 8; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+        bb[r] -= f * bb[c];
+      }
+    }
+    const h = bb.map((v, i) => v / A[i][i]);
+    return new THREE.Matrix3().set(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1);
+  }
+  const code = document.createElement('canvas'); code.width = 1280; code.height = 720;
+  const codeTex = new THREE.CanvasTexture(code); codeTex.colorSpace = THREE.SRGBColorSpace; codeTex.anisotropy = 8;
+  const CODE = [
+    ['c', '// jarvis/src/assistant.ts'],
+    ['k', "import"], ['p', " { route } "], ['k', "from"], ['s', " './router'"], ['n', ''],
+    ['k', "import"], ['p', " { speak, listen } "], ['k', "from"], ['s', " './voice'"], ['n', ''],
+    ['n', ''],
+    ['k', 'export async function'], ['f', ' assistant'], ['p', '(input: '], ['t', 'string'], ['p', ') {'], ['n', ''],
+    ['p', '  const intent = '], ['k', 'await'], ['f', ' route'], ['p', '(input);'], ['c', '   // tasks · mail · research'], ['n', ''],
+    ['k', '  switch'], ['p', ' (intent.kind) {'], ['n', ''],
+    ['k', '    case'], ['s', " 'task'"], ['p', ':     '], ['k', 'return'], ['p', ' tasks.'], ['f', 'add'], ['p', '(intent);'], ['n', ''],
+    ['k', '    case'], ['s', " 'email'"], ['p', ':    '], ['k', 'return'], ['p', ' gmail.'], ['f', 'draft'], ['p', '(intent);'], ['n', ''],
+    ['k', '    case'], ['s', " 'research'"], ['p', ': '], ['k', 'return'], ['f', ' research'], ['p', '(intent.query, { sources: '], ['k', 'true'], ['p', ' });'], ['n', ''],
+    ['k', '    case'], ['s', " 'clients'"], ['p', ':  '], ['k', 'return'], ['f', ' clientHunter'], ['p', '(intent.city);'], ['n', ''],
+    ['k', '    default'], ['p', ':        '], ['k', 'return'], ['p', ' llm.'], ['f', 'chat'], ['p', '(input, { model: '], ['f', 'pick'], ['p', '(intent) });'], ['n', ''],
+    ['p', '  }'], ['n', ''], ['p', '}'], ['n', ''], ['n', ''],
+    ['k', 'export function'], ['f', ' pick'], ['p', '(intent: '], ['t', 'Intent'], ['p', ') {'], ['n', ''],
+    ['c', '  // Claude for reasoning, Groq when speed matters, Gemini for long context'], ['n', ''],
+    ['k', '  if'], ['p', ' (intent.realtime) '], ['k', 'return'], ['s', " 'groq'"], ['p', ';'], ['n', ''],
+    ['k', '  return'], ['p', ' intent.tokens > 200_000 ? '], ['s', "'gemini'"], ['p', ' : '], ['s', "'claude'"], ['p', ';'], ['n', ''],
+    ['p', '}'], ['n', ''], ['n', ''],
+    ['k', 'export async function'], ['f', ' onVoice'], ['p', '() {'], ['n', ''],
+    ['p', '  const heard = '], ['k', 'await'], ['f', ' listen'], ['p', '({ lang: '], ['s', "'auto'"], ['p', ' });'], ['n', ''],
+    ['p', '  const reply = '], ['k', 'await'], ['f', ' assistant'], ['p', '(heard.text);'], ['n', ''],
+    ['k', '  await'], ['f', ' speak'], ['p', '(reply, { voice: '], ['s', "'nova'"], ['p', ' });'], ['n', ''],
+    ['p', '}'], ['n', ''],
+  ];
+  const COL = { c: '#6b8f80', k: '#ff7ab2', p: '#e6f1ec', s: '#ffc861', f: '#29f0a4', t: '#7fd3ff' };
+  const codeLines = (() => { const L = [[]]; for (const [k, v] of CODE) { if (k === 'n') L.push([]); else L[L.length - 1].push([k, v]); } return L; })();
+  let lastCode = -1;
+  function drawCode(t) {
+    const f = Math.round(t * 30); if (f === lastCode) return; lastCode = f;
+    const c = code.getContext('2d');
+    c.fillStyle = '#0a1110'; c.fillRect(0, 0, 1280, 720);
+    c.fillStyle = '#0e1917'; c.fillRect(0, 0, 230, 720);
+    c.fillStyle = '#132420'; c.fillRect(0, 0, 1280, 44);
+    c.font = '500 20px "JetBrains Mono"'; c.fillStyle = '#9fb8ae'; c.fillText('assistant.ts', 250, 29); c.fillText('EXPLORER', 20, 29);
+    ['src', '  assistant.ts', '  router.ts', '  voice.ts', '  tools', '    gmail.ts', '    calendar.ts', '    research.ts', '  clientHunter.ts'].forEach((n, i) => {
+      c.fillStyle = i === 1 ? '#29f0a4' : '#7d958b'; c.fillText(n, 16, 80 + i * 30);
+    });
+    const lh = 33, scroll = Math.max(0, t - BOOT.a) * 9;
+    c.save(); c.beginPath(); c.rect(230, 44, 1050, 676); c.clip();
+    c.font = '500 22px "JetBrains Mono"';
+    codeLines.forEach((line, i) => {
+      const y = 84 + i * lh - scroll;
+      if (y < 30 || y > 760) return;
+      c.fillStyle = '#3f5a50'; c.textAlign = 'right'; c.fillText(String(i + 1), 290, y); c.textAlign = 'left';
+      let x = 312;
+      for (const [k, v] of line) { c.fillStyle = COL[k]; c.fillText(v, x, y); x += c.measureText(v).width; }
+    });
+    c.restore();
+    codeTex.needsUpdate = true;
+  }
+  const screens = (heroInfo && heroInfo.screens) || [];
+  const DST = [[0, 1], [1, 1], [1, 0], [0, 0]];
+  const toUv = q => q.map(([x, y]) => [x, 1 - y]);
+  const grow = (q, k) => { const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4; return q.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]); };
+  for (const sc of screens) {
+    const H = homography(grow(toUv(sc.quad), 1.012), DST);
+    if (sc.src === 'ui') { pu.scrH1.value.copy(H); pu.tScr1.value = desk.uiTex; }
+    else { pu.scrH2.value.copy(H); pu.tScr2.value = codeTex; }
+  }
+  pu.hasScr.value = screens.length ? 1 : 0;
 
   // ---------- camera paths on the desk ----------
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -189,7 +286,7 @@ export async function buildBoot({ base, renderer, hud }) {
   function drawHeroHud(t) {
     const p = t - BOOT.a, out = 1 - sm(BOOT.c - 0.12, BOOT.c, t);
     // the console mirrors what he types, key for key
-    const cx = 92, cy = 182;
+    const cx = 1290, cy = 690;
     panel(cx, cy, 560, 170, p * 1.6, 'JARVIS  //  SESSION 0x2A');
     const typed = typedAt(t);
     txt('ghassen@esprit:~$', cx + 18, cy + 78, 20, 'rgba(255,255,255,.55)', 500, undefined, 'left', sm(0.15, 0.3, p) * out);
@@ -203,9 +300,9 @@ export async function buildBoot({ base, renderer, hud }) {
     const lock = ease((p - 0.6) / 0.5);
     const r = fw * (1.9 - 0.9 * lock);
     bracket(fx - r / 2, fy - r / 2, r, r, 22, EM, sm(0.5, 0.7, p) * out, 2);
-    txt(lock > 0.98 ? 'SUBJECT LOCKED' : 'TRACKING', fx - r / 2, fy - r / 2 - 12, 15, EM, 700, undefined, 'left', sm(0.6, 0.8, p) * out);
-    // system strip
-    const sx = 1540, sy = 760;
+    txt(lock > 0.98 ? 'SUBJECT LOCKED' : 'TRACKING', fx - r / 2, fy + r / 2 + 24, 15, EM, 700, undefined, 'left', sm(0.6, 0.8, p) * out);
+    // system strip, on the dark wall
+    const sx = 60, sy = 150;
     panel(sx, sy, 300, 150, (p - 0.45) * 1.6, 'SYSTEM');
     const rows = [['CPU', 0.18 + 0.05 * Math.sin(t * 9)], ['MEM', 0.42], ['NET', 0.73 + 0.03 * Math.sin(t * 5)]];
     rows.forEach(([k, v], i) => {
@@ -350,6 +447,7 @@ export async function buildBoot({ base, renderer, hud }) {
       pu.expo.value = 1.0 + 0.25 * tear;
       out.zoomBlur = 0.12 * tear;
       pu.zoomBlur.value = out.zoomBlur;
+      if (screens.length) { drawScreen(t); drawCode(t); }
       out.scene = photoScene; out.camera = photoCam; out.bloom = [0.22, 0.5, 0.9];
       if (tear < 0.6) drawHeroHud(t);
       out.fade = 0;
