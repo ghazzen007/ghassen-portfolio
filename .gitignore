@@ -3,3 +3,5 @@ dist
 fonts-src
 *.log
 .DS_Store
+trailer*.mp4
+public/audio/trailer-score.wav

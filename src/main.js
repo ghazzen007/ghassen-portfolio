@@ -203,7 +203,16 @@ if (CAPTURE) {
   document.body.classList.add('playing', 'capture');
   state.playing = false;
   window.__T = T;
-  window.__frame = async t => { await walk.seek(t - T.walkStart); frame(t); return true; };
+  const card = $('#endcard');
+  T.card = T.end + 0.6;            // the trailer's closing card, after the hero has held a moment
+  window.__frame = async t => {
+    await walk.seek(t - T.walkStart);
+    frame(Math.min(t, T.end));
+    const c = THREE.MathUtils.smoothstep(t, T.card, T.card + 0.5);
+    card.style.opacity = c;
+    card.querySelector('h2').style.transform = `scale(${1.08 - 0.08 * THREE.MathUtils.smoothstep(t, T.card, T.card + 3)})`;
+    return true;
+  };
   window.__ready = true;
 } else if (REDUCED) {
   $('#gate').classList.add('gone');

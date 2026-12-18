@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "trailer": "node scripts/capture-trailer.cjs trailer.mp4 30 1920 1080",
+    "score": "python3 scripts/make-score.py public/audio/score.mp3"
   },
   "repository": {
     "type": "git",
