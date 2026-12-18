@@ -71,8 +71,8 @@ sheen.position.copy(screen.position); sheen.position.z += 0.01; hinge.add(sheen)
 // the screen lights the keys and the desk with whatever it shows
 const glow = new THREE.RectAreaLight('#ffffff', 0, SW, SH);
 glow.position.set(0, LH / 2 + 0.35, 0.3); glow.lookAt(0, LH / 2 + 0.35, 10); hinge.add(glow);
-const fill = new THREE.DirectionalLight('#9fb6c4', 0.12); fill.position.set(-30, 40, 30); scene.add(fill);
-const rim = new THREE.DirectionalLight('#ffd9a0', 0.25); rim.position.set(40, 20, -40); scene.add(rim);
+const fill = new THREE.DirectionalLight('#9fb6c4', 0.2); fill.position.set(-30, 40, 30); scene.add(fill);
+const rim = new THREE.DirectionalLight('#ffd9a0', 0.45); rim.position.set(40, 20, -40); scene.add(rim);
 
 const desk = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#0a0b0c', roughness: 0.42, metalness: 0.35 }));
 desk.rotation.x = -Math.PI / 2; scene.add(desk);
@@ -98,8 +98,9 @@ composer.addPass(film);
 const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 function shot(t, dur) {
   const k = ease(Math.min(1, t / dur));
-  const pos = new THREE.Vector3().lerpVectors(new THREE.Vector3(12, 31, 52), new THREE.Vector3(7, 26, 41), k);
-  const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(0.6, 7.6, -8.5), new THREE.Vector3(0.3, 9.0, -9.5), k);
+  // nearly square-on to the screen (centre ~ (0, 11.6, -13.4)), never close enough to crop it in a 9:16 frame
+  const pos = new THREE.Vector3().lerpVectors(new THREE.Vector3(3.5, 31, 54.5), new THREE.Vector3(1.2, 29, 49), k);
+  const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(0.25, 7.4, -11.0), new THREE.Vector3(0.1, 7.9, -11.6), k);
   // handheld: a few slow, incommensurate sines
   const hx = Math.sin(t * 0.71) * 0.18 + Math.sin(t * 1.93 + 1.3) * 0.06;
   const hy = Math.sin(t * 0.53 + 0.4) * 0.14 + Math.sin(t * 2.31) * 0.04;
@@ -123,6 +124,13 @@ async function showFrame(i) {
   for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; }
   const n = d.length / 4;
   glow.color.setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace);
+  // a dark frame keeps its hue but never drops below a soft floor, so the laptop never vanishes into the room
+  const l = 0.299 * glow.color.r + 0.587 * glow.color.g + 0.114 * glow.color.b, FLOOR = 0.045;
+  if (l < FLOOR) {
+    const m = Math.max(glow.color.r, glow.color.g, glow.color.b);
+    if (m > 1e-4) glow.color.multiplyScalar(Math.min(FLOOR / Math.max(l, 1e-4), 1 / m));
+    glow.color.lerp(new THREE.Color(0.03, 0.065, 0.05), 0.35);
+  }
 }
 
 const DUR = N / FPS + 1.2;                      // the film, then a short fade to black
