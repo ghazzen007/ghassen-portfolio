@@ -19,13 +19,17 @@ const path = require('path');
   const t0 = Date.now();
   for (let i = 0; i < n; i++) {
     await p.evaluate(t => window.__frame(t), i / +fps);
-    const buf = await p.screenshot({ type: 'png' });
+    let buf;
+    for (let tries = 0; !buf; tries++) {                 // a heavy frame can take a while on a software GPU: wait, retry
+      try { buf = await p.screenshot({ type: 'png', timeout: 0 }); }
+      catch (e) { if (tries >= 3) throw e; console.log('retrying frame', i, e.message); }
+    }
     if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
     if (i % 30 === 0) console.log(`frame ${i}/${n}  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   }
   ff.stdin.end(); await new Promise(r => ff.on('close', r));
   await b.close();
-  const score = path.resolve(__dirname, '../public/audio/trailer-score.wav');
+  const score = path.resolve(out.replace(/\.mp4$/, '') + '-score.wav');
   execFileSync('python3', [path.resolve(__dirname, 'make-score.py'), score, String(total - T.end + 1)]);
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', video, '-i', score, '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '320k', '-shortest', '-movflags', '+faststart', path.resolve(out)]);
   console.log('wrote', out, `${total.toFixed(1)}s`);
