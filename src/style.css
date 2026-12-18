@@ -22,6 +22,7 @@ h3 { font-size: 19px; line-height: 1.3; }
 /* ---------- the stage ---------- */
 #stage { position: relative; height: 100vh; height: 100svh; background: #000; overflow: hidden; display: grid; place-items: center; }
 #gl { display: block; width: 100%; height: var(--fh); }
+#hud { position: absolute; left: 0; top: 50%; width: 100%; height: var(--fh); transform: translateY(-50%); pointer-events: none; z-index: 2; }
 #stage.boxed { height: auto; min-height: 100svh; align-content: center; transition: min-height .6s; }
 /* once the film has played, the phone hero tucks up under the logo: film strip, then the text */
 body.finished #stage.boxed { min-height: 0; align-content: start; padding-top: 72px; }

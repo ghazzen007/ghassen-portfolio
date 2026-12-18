@@ -1,7 +1,7 @@
-"""Comic panels from one photo of Ghassen: cut out with rembg, upscaled 4x with scripts/upscale.py.
+"""Comic panels for the corridor walls, from one photo of Ghassen: cut out with rembg, upscaled 4x with scripts/upscale.py.
 Every panel is a crop of the real photo, inked and coloured like a comic, on a burst background.
 Crop boxes are in the ORIGINAL photo's pixels; BOX is where the upscaled cutout sits in it.
-    python3 scripts/make-panels.py src-art/doom-cut-x4.png public/img
+    python3 scripts/make-panels.py src-art/doom-cut-x4.png src-art/panels
 """
 import sys, math, os
 import numpy as np, cv2

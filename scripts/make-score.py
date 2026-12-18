@@ -4,7 +4,7 @@ Everything here is generated from oscillators and noise, so the soundtrack is or
 Run:  python3 scripts/make-score.py public/audio/score.wav  (then encode to mp3 with ffmpeg)
 Trailer: python3 scripts/make-score.py out.wav '{"reel":25.8,"marks":[...],"card":35.95,"total":40.15}'
   (capture-trailer.cjs passes the timeline it reads from the page, so the hits land on the frames.)
-The timings below must match src/intro/comic.js (COMIC) and src/intro/title.js (T_FLY, T_HOLD).
+The timings below must match src/intro/boot.js (BOOT, the typing schedule) and src/intro/title.js (T_FLY, T_HOLD).
 """
 import sys
 import json
@@ -12,8 +12,25 @@ import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 
 SR = 48000
-PANEL, MONITOR = 1.55, 2.6
-COMIC_END = 6 * PANEL + MONITOR          # 11.9: we are inside the screen
+# the opening at the desk (src/intro/boot.js BOOT)
+BOOT = dict(k=0.0, a=1.7, c=4.5, d=7.0, enter=7.95, live=9.25, total=10.6)
+COMIC_END = BOOT['total']                # 10.6: the dive ends, we are inside the screen
+
+
+def typing_schedule(cmd='jarvis --analyze ghassen'):
+    # the same rhythm as TYPING in boot.js (same generator, same seed)
+    out, t, seed = [], 0.32, 7
+    for ch in cmd:
+        out.append((round(t, 3), ch))
+        if ch == ' ':
+            t += 0.2
+        else:
+            seed = (seed * 16807) % 2147483647
+            t += 0.085 + seed / 2147483647 * 0.075
+        if ch == 'e' and 15 < len(out) < 18:
+            t += 0.28
+    out.append((BOOT['enter'], '\n'))
+    return out
 FLY, HOLD, WALK = 6.2, 1.2, 6.0
 LAND = COMIC_END + FLY                   # 18.1: the title lands
 WALK_START = COMIC_END + FLY + HOLD      # 19.3
@@ -183,30 +200,94 @@ def choir(d, notes=(98.0, 146.8, 196.0, 233.1), bright=900):
 
 
 # ---------- the cue sheet ----------
-# opening: ticking clock and a low drone under the comic
-dr = drone(COMIC_END + 0.6)
-dr *= np.minimum(1, t_(len(dr) / SR) / 2.0)
-add(0, dr, 0.15)
-for k in range(int(COMIC_END / 0.5)):
-    add(k * 0.5, tick(), 0.18, pan=-0.3 if k % 2 else 0.3)
+def key_click(kind='key', seed=0):
+    # a mechanical switch: click transient, cap resonance, bottom-out, and the release a moment later
+    r = np.random.default_rng(seed)
+    d = 0.16 if kind != 'space' else 0.24
+    t = t_(d)
+    click = bp(r.standard_normal(len(t)), 1800, 7000) * np.exp(-t / 0.0028)
+    f = (230 if kind == 'key' else 150 if kind == 'space' else 120) * r.uniform(0.9, 1.12)
+    body = np.sin(2 * np.pi * f * t) * np.exp(-t / 0.022) * 0.9
+    thump = lp(r.standard_normal(len(t)), 260) * np.exp(-t / 0.012) * 2.2
+    sig = click * 0.8 + body * 0.35 + thump * 0.5
+    rel = int(r.uniform(0.07, 0.095) * SR)
+    up = bp(r.standard_normal(len(t)), 2500, 8000) * np.exp(-t / 0.002) * 0.35
+    sig[rel:] += up[:len(t) - rel]
+    if kind == 'space':
+        sig += bp(r.standard_normal(len(t)), 400, 1800) * np.exp(-t / 0.03) * 0.25   # stabiliser rattle
+    return sig
 
-# each drawing lands with a hit; the sound words get their own effects
-for i in range(6):
-    at = i * PANEL
-    add(at, taiko(1.0 if i % 2 else 0.85), 0.55 + i * 0.05)
-    add(max(0, at - 0.5), whoosh(0.55, 400, 4000), 0.25, pan=-0.4 + i * 0.15)
-add(1 * PANEL + 0.12, clang(620, 1.2), 0.35, pan=0.3)           # CLINK! the gold chain
-add(1 * PANEL + 0.16, clang(930, 0.9), 0.22, pan=0.35)
-for k in range(4): add(2 * PANEL + 0.12 + k * 0.25, tick(), 0.7, pan=-0.3)   # TICK. the watch
-add(3 * PANEL + 0.05, whoosh(1.1, 150, 3500), 0.8, pan=-0.2)      # FWOOSH! the cape
-add(4 * PANEL + 0.12, thud(), 1.0)                                # STEP.
-add(5 * PANEL + 0.12, braam(2.2, 55, 0.7), 0.55)
-add(5 * PANEL + 0.12, noise_hit(1.2, 100, 3000, 0.3), 0.6)
-add(5 * PANEL + 0.12, taiko(0.7, 2.0), 0.9)
 
-# monitor: a held breath, then the glide into the screen
-add(6 * PANEL, riser(MONITOR + 0.2, 60, 700), 0.5)
-add(COMIC_END - 1.2, whoosh(1.5, 200, 7000), 0.55)
+def blip(f=1760, d=0.09, a=0.002):
+    t = t_(d)
+    return np.sin(2 * np.pi * f * t) * np.exp(-t / (d / 4)) * np.minimum(1, t / a)
+
+
+def sweep(d, f0, f1, q=0.6):
+    t = t_(d)
+    ph = 2 * np.pi * np.cumsum(np.exp(np.linspace(np.log(f0), np.log(f1), len(t)))) / SR
+    n = bp(rng.standard_normal(len(t)), min(f0, f1) * 2, max(f0, f1) * 6)
+    return (np.sin(ph) * 0.4 + n * 0.25 * q) * np.sin(np.pi * np.linspace(0, 1, len(t))) ** 1.5
+
+
+def chime(notes, d=1.6):
+    t = t_(d)
+    sig = np.zeros(len(t))
+    for i, f in enumerate(notes):
+        k = int(i * 0.07 * SR)
+        tt = t[:len(t) - k]
+        sig[k:] += (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * f * 2.01 * tt)) * np.exp(-tt / 0.45)
+    return sig / len(notes)
+
+
+A, C, D, ENTER, LIVE = BOOT['a'], BOOT['c'], BOOT['d'], BOOT['enter'], BOOT['live']
+# the room at 2 a.m.: air, a low hum, the computer's fan
+air = lp(rng.standard_normal(int((COMIC_END + 0.5) * SR)), 900) * 0.6
+air *= np.minimum(1, t_(len(air) / SR) / 0.6)
+add(0, air, 0.03)
+hum = drone(COMIC_END + 0.4, 32.7)
+hum *= np.minimum(1, t_(len(hum) / SR) / 1.5)
+add(0, hum, 0.12)
+
+# every key, on the frame it moves
+for i, (tk, ch) in enumerate(typing_schedule()):
+    kind = 'enter' if ch == '\n' else 'space' if ch == ' ' else 'key'
+    add(tk, key_click(kind, seed=i), 0.55 if kind == 'key' else 0.7, pan=rng.uniform(-0.25, 0.25))
+
+# A: the photo lands; the HUD wakes up and locks on him
+add(A - 0.35, whoosh(0.5, 500, 6000, rev=True), 0.3)
+add(A, taiko(0.9, 1.2), 0.45)
+add(A, noise_hit(0.8, 80, 1800, 0.25), 0.3)
+for k, at in enumerate([0.02, 0.18, 0.32, 0.75, 0.88]):
+    add(A + at, blip(1320 + 220 * (k % 3), 0.07), 0.07, pan=-0.5 + k * 0.2)
+add(A + 1.12, blip(1975, 0.08), 0.12); add(A + 1.2, blip(2637, 0.12), 0.12)          # SUBJECT LOCKED
+
+# the push into his face, then the scan
+add(C - 0.55, riser(0.6, 200, 2400), 0.35)
+add(C - 0.5, whoosh(0.6, 300, 8000, rev=True), 0.4)
+add(C, taiko(0.75, 1.8), 0.8)
+add(C, noise_hit(1.2, 60, 2200, 0.35), 0.45)
+add(C, braam(1.6, 61.7, 0.45), 0.35)
+add(C + 0.1, sweep(1.35, 340, 1500), 0.16)
+for k in range(26):                                       # the identity panel decoding
+    add(C + 0.65 + k * 0.055, blip(2400 + 300 * (k % 4), 0.025), 0.035, pan=0.45)
+add(C + 0.55, blip(1568, 0.1), 0.1, pan=-0.3); add(C + 0.65, blip(1568, 0.1), 0.1, pan=0.0)   # eye locks
+add(C + 2.0, chime((659.3, 987.8, 1318.5)), 0.2)         # "Welcome back, Ghassen."
+
+# D: the keyboard again, a held breath, then ENTER
+add(D - 0.3, whoosh(0.45, 400, 5000, rev=True), 0.3)
+add(D, lp(noise_hit(0.6, 60, 900, 0.2), 900), 0.35)
+add(D + 0.2, riser(ENTER - D - 0.15, 50, 300), 0.25)
+add(ENTER, braam(2.4, 49, 0.9), 0.85)
+add(ENTER, taiko(0.65, 2.2), 1.0)
+add(ENTER, noise_hit(1.4, 40, 3000, 0.4), 0.55)
+add(ENTER + 0.01, clang(392, 1.8), 0.18, pan=0.2)
+for k in range(6):                                        # the report lines
+    add(ENTER + 0.08 + k * 0.13, blip(1046.5 * (1.12 ** k), 0.06), 0.09, pan=-0.3 + k * 0.1)
+add(ENTER + 0.2, sweep(0.9, 300, 2600, 0.3), 0.12)        # the gauge
+add(ENTER + 0.35, riser(LIVE - ENTER + 0.2, 120, 2200), 0.32)
+add(LIVE, chime((523.3, 784.0, 1046.5, 1568.0), 1.4), 0.16)   # LAUNCHING
+add(COMIC_END - 1.25, whoosh(1.4, 200, 8000), 0.6)        # the dive
 
 # corridor: deep air, a pulse that quickens, then the rise
 add(COMIC_END, drone(FLY + 0.5, 41.2), 0.17)

@@ -1,7 +1,7 @@
-"""The pictures on the corridor walls: the comic panels plus a title card per project, as one 4x3 atlas.
+"""The pictures on the corridor walls: the comic panels (src-art/panels) plus a title card per project, as one 4x3 atlas.
 Also writes the site's project covers (proj-*.jpg) and the 3D icons cut out for the cards (icon-*.webp),
 from the renders of scripts/render-icons.cjs in src-art/icons/.
-    python3 scripts/make-atlas.py public/img public/img/corridor-atlas.jpg"""
+    python3 scripts/make-atlas.py src-art/panels public/img/corridor-atlas.jpg"""
 import sys, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
