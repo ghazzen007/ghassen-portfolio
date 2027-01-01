@@ -9,7 +9,7 @@ IMG, OUT = sys.argv[1], sys.argv[2]
 CW, CH, COLS, ROWS = 1024, 632, 4, 3
 anton = lambda s: ImageFont.truetype('fonts-src/Anton-Regular.ttf', s)
 panels = ['p1-face.jpg', 'p4-torso.jpg', 'p2-chain.jpg', 'p6-stand.jpg', 'p3-watch.jpg', 'p5-step.jpg']
-projects = [('CREDISHIELD', 'SaaS · Voice AI', 'credishield'), ('J.A.R.V.I.S.', 'AI assistant · PWA', 'jarvis'),
+projects = [('CREDISHIELD', 'Credit-risk SaaS', 'credishield'), ('J.A.R.V.I.S.', 'AI assistant · PWA', 'jarvis'),
             ('SENTINELLE', 'National hackathon', 'sentinelle'), ('SILENTLINK', 'Accessibility AI', 'silentlink'),
             ('PFE DIGEST', 'Automation', 'pfedigest'), ('SMARTSPACE', 'REST API · team of 5', 'smartspace')]
 SLUGS = ['credishield', 'jarvis', 'sentinelle', 'silentlink', 'pfedigest', 'smartspace']
@@ -76,7 +76,7 @@ atlas.save(OUT, quality=88, optimize=True, progressive=True)
 print('atlas', atlas.size)
 
 # project covers for the site's work cards (the card's own name label sits bottom-left over them)
-covers = [('credishield', 'SaaS · Voice AI'), ('jarvis', 'AI assistant · PWA'), ('sentinelle', 'National hackathon'),
+covers = [('credishield', 'Credit-risk SaaS'), ('jarvis', 'AI assistant · PWA'), ('sentinelle', 'National hackathon'),
           ('silentlink', 'Accessibility AI'), ('pfedigest', 'Automation'), ('smartspace', 'REST API · team of 5')]
 for k, (slug, tag) in enumerate(covers):
     Wc, Hc = 1600, 900

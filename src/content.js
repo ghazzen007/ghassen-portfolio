@@ -15,27 +15,27 @@ export const profile = {
 };
 
 export const about = [
-  'Final-year Business Computing student at Esprit School of Business (15/20, with honors) and a full-stack developer across web and mobile: React, Next.js, TypeScript, Node.js, PostgreSQL, Java / Spring Boot and Android.',
-  'I designed and deployed CrediShield AI, a multi-tenant SaaS, at zero running cost, then turned it into NOVA, a bilingual voice AI assistant built on LLMs, RAG and n8n. On the side I built a streetwear brand whose product video reached 1.3M views, so I care about how things look and land, not only how they run.',
+  'Final-year Business Computing student at Esprit School of Business (15/20, with honors) and a full-stack developer across web and mobile: Angular, TypeScript, Node.js, PostgreSQL, Java / Spring Boot and Android.',
+  'I built J.A.R.V.I.S., a voice AI assistant that lives on my phone, with Claude Code. I also started CrediShield AI, a credit-risk tool with one rule: AI may explain a number, never calculate it. On the side I built a streetwear brand whose product video reached 1.3M views, so I care about how things look and land, not only how they run.',
 ];
 
 export const stats = [
   { n: '1.3M', l: 'views on a product video I made' },
   { n: '145', l: 'internship offers caught on PFE Digest’s first run' },
-  { n: '$0', l: 'running cost for CrediShield AI in production' },
+  { n: '20', l: 'unit tests on the CrediShield AI ratio engine, all passing' },
   { n: '3', l: 'hackathon and competition wins' },
 ];
 
 export const projects = [
   {
-    name: 'CrediShield AI → NOVA', year: '2026', tag: 'SaaS · Voice AI',
-    text: 'A multi-tenant credit-risk analysis SaaS: JWT auth per tenant, financial ratios, approval workflow, audit log, GDPR, FR/EN Excel import and PDF export. An LLM writes the analysis notes, and the app grew into NOVA, a bilingual voice assistant you can talk or type to.',
-    stack: ['Next.js', 'React', 'Node.js', 'Express', 'PostgreSQL', 'Drizzle', 'Groq API', 'Vercel', 'Render'],
-    img: 'proj-credishield.jpg', feature: true, reel: 'Credit-risk SaaS that answers by voice', reelName: 'CrediShield / NOVA',
+    name: 'CrediShield AI', year: '2026', tag: 'Credit-risk SaaS · In progress',
+    text: 'A credit-risk analysis tool for financial teams. Working today: a financial-ratio engine with 20 unit tests, a multi-tenant data model and JWT login. Next: Excel import, AI-written notes and the dashboard. The AI will explain the figures, never calculate them.',
+    stack: ['TypeScript', 'Node.js', 'Express', 'PostgreSQL', 'Drizzle', 'JWT', 'Vitest'],
+    img: 'proj-credishield.jpg', feature: true, reel: 'Credit ratios you can check', reelName: 'CrediShield AI',
   },
   {
     name: 'J.A.R.V.I.S.', year: '2026', tag: 'AI assistant · PWA',
-    text: 'A personal assistant installed on the phone: voice in and out, tasks, reminders, Gmail and Calendar, research with sources, study flashcards, and a Client Hunter that finds local businesses without a website and drafts the pitch. Runs on Claude, Gemini or Groq.',
+    text: 'A personal assistant installed on the phone: voice in and out, tasks, reminders, Gmail and Calendar, research with sources, study flashcards, and a Client Hunter that finds local businesses without a website and drafts the pitch. Runs on Claude, Gemini or Groq. Built with Claude Code.',
     stack: ['TypeScript', 'Three.js', 'Vite', 'LLMs', 'Web Speech', 'PWA'],
     img: 'proj-jarvis.jpg', feature: true, reel: 'My AI assistant, living on my phone',
   },
@@ -56,8 +56,8 @@ export const projects = [
   },
   {
     name: 'SmartSpace', year: '2026', tag: 'REST API · team of 5',
-    text: 'A Spring Boot REST API for booking campus rooms and equipment, six entities, tested with Postman.',
-    stack: ['Spring Boot', 'JPA / Hibernate', 'MySQL', 'Postman'], img: 'proj-smartspace.jpg', reel: 'Book a campus room with one request',
+    text: 'A Spring Boot REST API for booking campus rooms and equipment, six entities, with an automatic waitlist and a trust score. Tested with Postman, with an Angular front end.',
+    stack: ['Spring Boot', 'JPA / Hibernate', 'MySQL', 'Angular', 'Postman'], img: 'proj-smartspace.jpg', reel: 'Book a campus room with one request',
   },
 ];
 
@@ -81,11 +81,11 @@ export const experience = [
 
 export const skills = [
   { k: 'Languages', v: ['JavaScript', 'TypeScript', 'Java', 'Python', 'PHP', 'SQL', 'C', 'HTML5', 'CSS3'] },
-  { k: 'Front end & mobile', v: ['React', 'Next.js', 'Android (Java)', 'Responsive design', 'UI/UX in Figma'] },
+  { k: 'Front end & mobile', v: ['Angular', 'React', 'Next.js', 'Android (Java)', 'Responsive design', 'UI/UX in Figma'] },
   { k: 'Back end & APIs', v: ['Node.js', 'Express', 'Spring Boot', 'Jakarta EE', 'JPA / Hibernate', 'REST', 'JWT', 'Drizzle ORM'] },
   { k: 'Data', v: ['PostgreSQL (Neon)', 'MySQL', 'SQLite'] },
-  { k: 'AI & automation', v: ['LLMs (Groq)', 'RAG', 'Prompt engineering', 'AI agents', 'OCR', 'Machine learning', 'n8n', 'Telegram bots'] },
-  { k: 'DevOps & tools', v: ['Git', 'GitHub Actions', 'Docker', 'Vercel', 'Render', 'Linux', 'Postman', 'Agile / Scrum', 'Blender'] },
+  { k: 'AI & automation', v: ['LLMs (Claude, Gemini, Groq)', 'Claude Code', 'Prompt engineering', 'AI agents', 'OCR', 'Machine learning', 'n8n', 'Telegram bots'] },
+  { k: 'DevOps & tools', v: ['Git', 'GitHub Actions', 'Docker', 'Vercel', 'Linux', 'Postman', 'Agile / Scrum', 'Blender'] },
 ];
 
 export const education = [

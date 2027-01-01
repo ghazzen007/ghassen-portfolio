@@ -46,7 +46,7 @@ function arc(radius, tube, start, len, mat) {             // a torus arc from an
 function cyl(r, h, mat, seg = 40) { return new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat); }
 const deg = d => d * Math.PI / 180;
 
-// ---------- 1. CrediShield AI -> NOVA: a shield with a credit-risk gauge, and NOVA's voice ----------
+// ---------- 1. CrediShield AI: a shield with a credit-risk gauge over a row of ratio bars ----------
 function shieldShape(s) {
   const p = new THREE.Shape();
   p.moveTo(0, 1.0 * s);
@@ -72,7 +72,7 @@ function credishield(M) {
   const needle = new THREE.Group(); gauge.add(needle);
   const nb = box(0.045, 0.4, 0.03, M.gold); nb.position.y = 0.2; needle.add(nb);
   const hub = cyl(0.075, 0.06, M.gold); hub.rotation.x = Math.PI / 2; gauge.add(hub);
-  // NOVA: a row of voice bars under the gauge
+  // a row of ratio bars under the gauge
   const bars = [];
   for (let i = 0; i < 7; i++) {
     const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 6, 12), M.glow);
